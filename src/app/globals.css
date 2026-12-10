@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Tabut Web — ALL colours live here as CSS variables, once.
+   Dark first (the phone app's theme), light via [data-theme="light"].
+   Values from the phone app: ui/theme/Tokens.kt
+   (Primary #0079FF, dark page #181819, bar #1F1F20, card #262627,
+   card-high #2B2B2C, surface #323232, hover #3A3A3B, border #3F3F40).
+   Components NEVER hardcode a hex colour — they use the Tailwind theme
+   utilities below (bg-brand, bg-surface, text-muted, …), which point at
+   these variables. Flipping the theme flips the variables only.
+   ------------------------------------------------------------------------- */
+
+:root,
+[data-theme="dark"] {
+  --tabut-blue: #0079ff;
+  --tabut-blue-soft: #4da3ff;
+  --tabut-blue-container: #1d3557;
+  --bg: #181819;
+  --bar: #1f1f20;
+  --panel: #1f1f20;
+  --card: #262627;
+  --card-high: #2b2b2c;
+  --surface: #323232;
+  --hover: #3a3a3b;
+  --border: #3f3f40;
+  --text: #ffffff;
+  --text-muted: #9b9ba1;
+  --text-faint: #6e6e73;
+  --bubble-mine: #0079ff;
+  --bubble-mine-text: #ffffff;
+  --bubble-theirs: #262627;
+  --chat-bg: #181819;
+  --danger: #ff3b30;
+  --danger-bg: #3a1d1b;
+  --success: #2ecc71;
+  --online: #34c759;
+  --warn: #f5c518;
+  --warn-bg: #3d2f00;
+  --warn-text: #ffd97a;
+  --shadow: rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  --tabut-blue-container: #e3edff;
+  --bg: #ffffff;
+  --bar: #f6f6f7;
+  --panel: #ffffff;
+  --card: #f6f6f7;
+  --card-high: #efeff0;
+  --surface: #e9e9eb;
+  --hover: #efeff0;
+  --border: #e9e9eb;
+  --text: #111111;
+  --text-muted: #8a8a8e;
+  --text-faint: #aeaeb2;
+  --bubble-theirs: #f6f6f7;
+  --chat-bg: #ede9f7;
+  --danger-bg: #ffe9e8;
+  --warn-bg: #fff8e1;
+  --warn-text: #7a5c00;
+  --shadow: rgba(11, 20, 26, 0.13);
+}
+
+@theme inline {
+  --color-brand: var(--tabut-blue);
+  --color-brandsoft: var(--tabut-blue-soft);
+  --color-brandcontainer: var(--tabut-blue-container);
+  --color-bg: var(--bg);
+  --color-bar: var(--bar);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-cardhigh: var(--card-high);
+  --color-surface: var(--surface);
+  --color-hover: var(--hover);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-bubblemine: var(--bubble-mine);
+  --color-bubbleminetext: var(--bubble-mine-text);
+  --color-bubbletheirs: var(--bubble-theirs);
+  --color-chatbg: var(--chat-bg);
+  --color-danger: var(--danger);
+  --color-dangerbg: var(--danger-bg);
+  --color-success: var(--success);
+  --color-online: var(--online);
+  --color-warn: var(--warn);
+  --color-warnbg: var(--warn-bg);
+  --color-warntext: var(--warn-text);
+
+  /* Fluid type — clamp() so headings scale with the screen. */
+  --text-display: clamp(1.75rem, 4vw, 2.125rem);
+  --text-title: clamp(1.375rem, 3vw, 1.625rem);
+  --text-headline: clamp(1.125rem, 2.5vw, 1.375rem);
+  --text-row: 1.0625rem;
+  --text-body: 1rem;
+  --text-caption: 0.875rem;
+  --text-micro: 0.78125rem;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+
+::placeholder {
+  color: var(--text-faint);
+}
+
+/* Thin scrollbars that match the theme. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
