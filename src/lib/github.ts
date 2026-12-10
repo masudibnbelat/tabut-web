@@ -1,8 +1,9 @@
 // Latest Tabut Android release — no hardcoded version.
-// The landing page asks the Tabut server first (GET /app/latest: the
-// server caches GitHub's answer for an hour, so visitors never hit
-// GitHub's per-IP rate limit), and falls back to the GitHub API
-// directly when the server cannot answer.
+// The landing page asks BOTH the Tabut server (GET /app/latest) and
+// the GitHub API, and shows whichever reports the NEWER version
+// (v1.4.24): the server's cached answer can go stale when its own
+// GitHub fetch is rate-limited, and the card must always show the
+// latest release.
 "use client";
 
 import { API_URL } from "@/lib/tabut";
@@ -38,19 +39,51 @@ export function formatMB(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-async function fetchReleaseJson(): Promise<unknown> {
-  // Tabut server first: one cached GitHub answer for everyone.
-  try {
-    const res = await fetch(`${API_URL}/app/latest`);
-    if (res.ok) return await res.json();
-  } catch {
-    // server unreachable — fall through to GitHub
+function versionKey(tag: string): number[] {
+  return tag
+    .replace(/^v/, "")
+    .split(/[^0-9]+/)
+    .filter(Boolean)
+    .map((n) => parseInt(n, 10) || 0);
+}
+
+function isNewerTag(a: string, b: string): boolean {
+  const ka = versionKey(a);
+  const kb = versionKey(b);
+  for (let i = 0; i < Math.max(ka.length, kb.length); i++) {
+    const d = (ka[i] ?? 0) - (kb[i] ?? 0);
+    if (d !== 0) return d > 0;
   }
-  const res = await fetch(RELEASES_API_URL, {
-    headers: { Accept: "application/vnd.github+json" },
-  });
-  if (!res.ok) throw new Error(`GitHub releases API: ${res.status}`);
-  return await res.json();
+  return false;
+}
+
+async function fetchReleaseJson(): Promise<unknown> {
+  // Ask both sources in parallel; the newer tag wins, so a stale
+  // server cache can never hide a fresh release.
+  const fromServer = (async (): Promise<unknown> => {
+    const res = await fetch(`${API_URL}/app/latest`);
+    if (!res.ok) throw new Error(`server /app/latest: ${res.status}`);
+    return await res.json();
+  })();
+  const fromGithub = (async (): Promise<unknown> => {
+    const res = await fetch(RELEASES_API_URL, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!res.ok) throw new Error(`GitHub releases API: ${res.status}`);
+    return await res.json();
+  })();
+  const [server, github] = await Promise.allSettled([fromServer, fromGithub]);
+  const ok = [server, github].filter(
+    (r): r is PromiseFulfilledResult<unknown> => r.status === "fulfilled",
+  );
+  if (!ok.length) {
+    throw server.status === "rejected" ? server.reason : new Error("release lookup failed");
+  }
+  const tagOf = (v: unknown) =>
+    typeof (v as { tag_name?: unknown })?.tag_name === "string"
+      ? ((v as { tag_name: string }).tag_name)
+      : "";
+  return ok.reduce((best, r) => (isNewerTag(tagOf(r.value), tagOf(best.value)) ? r : best)).value;
 }
 
 export async function fetchLatestRelease(): Promise<LatestRelease> {

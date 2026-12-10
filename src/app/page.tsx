@@ -1,4 +1,4 @@
-// Landing page (v1.4.23) — two cards, one screen.
+// Landing page (v1.4.24) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -50,17 +50,16 @@ import { PrimaryButton, Spinner } from "@/components/ui";
 
 const ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "universal"];
 const RELEASE_CACHE_KEY = "tabut-web-release";
-const RELEASE_CACHE_MS = 60 * 60 * 1000;
 
 function readCachedRelease(): { release: LatestRelease; fresh: boolean } | null {
   try {
     const raw = localStorage.getItem(RELEASE_CACHE_KEY);
     if (!raw) return null;
-    const { at, release } = JSON.parse(raw) as { at: number; release: LatestRelease };
-    // A stale cache still points at a real release: show it
-    // at once and refresh behind it, instead of an error
-    // card whenever GitHub rate-limits this visitor.
-    return { release, fresh: Date.now() - at <= RELEASE_CACHE_MS };
+    const { release } = JSON.parse(raw) as { at: number; release: LatestRelease };
+    // The cache only paints the card instantly; the live
+    // lookup always runs behind it (v1.4.24), so a new
+    // release replaces the cached one on the same visit.
+    return { release, fresh: false };
   } catch {
     return null;
   }
@@ -487,18 +486,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.23
+            Tabut Web v1.4.24
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.23
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.24
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.23
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.24
           </span>
         ) : (
-          <span>Tabut Web v1.4.23</span>
+          <span>Tabut Web v1.4.24</span>
         )}
       </footer>
     </div>
