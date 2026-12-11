@@ -1,4 +1,4 @@
-// Landing page (v1.4.25) — two cards, one screen.
+// Landing page (v1.4.26) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -47,8 +47,14 @@ import {
   type LatestRelease,
 } from "@/lib/github";
 import { PrimaryButton, Spinner } from "@/components/ui";
+import { detectPhoneAbi, type PhonePick } from "@/lib/device";
 
 const ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "universal"];
+const ABI_CAPTION: Record<string, string> = {
+  "arm64-v8a": "New phones · 64-bit",
+  "armeabi-v7a": "Older & low-RAM phones",
+  universal: "Works on every phone",
+};
 const RELEASE_CACHE_KEY = "tabut-web-release";
 
 function readCachedRelease(): { release: LatestRelease; fresh: boolean } | null {
@@ -88,7 +94,29 @@ export default function LandingPage() {
   const [releaseError, setReleaseError] = useState(false);
   const [releaseBusy, setReleaseBusy] = useState(true);
   const [selectedApk, setSelectedApk] = useState<ApkAsset | null>(null);
+  const [phonePick, setPhonePick] = useState<PhonePick | null>(null);
+  const apkTouched = useRef(false);
   const releaseAlive = useRef(true);
+
+  // Pick the APK that fits this phone (v1.4.26): 32-bit systems
+  // and very-low-RAM phones get armeabi-v7a, 64-bit phones get
+  // arm64-v8a, an Android browser that reveals nothing gets
+  // universal. A manual tap always wins over the auto-pick.
+  useEffect(() => {
+    let alive = true;
+    void detectPhoneAbi().then((pick) => {
+      if (alive) setPhonePick(pick);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!release || !phonePick || apkTouched.current) return;
+    const picked = release.assets.find((a) => a.abi === phonePick.abi);
+    if (picked) setSelectedApk(picked);
+  }, [release, phonePick]);
 
   useEffect(() => {
     let alive = true;
@@ -357,27 +385,50 @@ export default function LandingPage() {
 
               {assets.length > 0 && (
                 <>
-                  <div className="mb-3 flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="Choose APK">
+                  <div className="mb-3 flex flex-wrap justify-center gap-1.5 pt-2" role="radiogroup" aria-label="Choose APK">
                     {assets.map((a) => {
                       const selected = selectedApk?.name === a.name;
+                      const forThisPhone = phonePick?.detected && phonePick.abi === a.abi;
                       return (
                         <button
                           key={a.name}
                           type="button"
                           role="radio"
                           aria-checked={selected}
-                          onClick={() => setSelectedApk(a)}
-                          className={`rounded-full border px-3 py-1.5 text-caption font-semibold transition-colors ${
+                          onClick={() => {
+                            apkTouched.current = true;
+                            setSelectedApk(a);
+                          }}
+                          className={`relative rounded-[16px] border px-3.5 py-2 text-center transition-colors ${
                             selected
                               ? "border-brand bg-brand text-white"
                               : "border-line bg-surface text-muted"
                           }`}
                         >
-                          {a.abi} · {formatMB(a.size)}
+                          {forThisPhone && (
+                            <span
+                              className={`absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-px text-micro font-bold whitespace-nowrap ${
+                                selected ? "bg-white text-brand" : "bg-brand text-white"
+                              }`}
+                            >
+                              For your phone
+                            </span>
+                          )}
+                          <span className="block text-caption font-semibold">
+                            {a.abi} · {formatMB(a.size)}
+                          </span>
+                          <span className={`mt-0.5 block text-micro ${selected ? "text-white/80" : "text-faint"}`}>
+                            {ABI_CAPTION[a.abi] ?? a.label}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
+                  {phonePick?.detected && (
+                    <p className="-mt-1 mb-3 flex items-center justify-center gap-1 text-caption text-success">
+                      <CheckCircle2 size={14} /> Picked for your phone — tap another if needed
+                    </p>
+                  )}
                   <PrimaryButton
                     onClick={() => {
                       if (selectedApk) window.location.href = selectedApk.url;
@@ -486,18 +537,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.25
+            Tabut Web v1.4.26
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.25
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.26
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.25
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.26
           </span>
         ) : (
-          <span>Tabut Web v1.4.25</span>
+          <span>Tabut Web v1.4.26</span>
         )}
       </footer>
     </div>
