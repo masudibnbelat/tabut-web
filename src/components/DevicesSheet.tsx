@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import {
   ApiError,
+  approveDevice,
   deleteDevice,
   formatLastSeen,
   listDevices,
@@ -50,6 +51,19 @@ export function DevicesSheet({
     if (open) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, session.token]);
+
+  async function approve(id: string) {
+    setBusyId(id);
+    setError("");
+    try {
+      await approveDevice(session.token, id);
+      setDevices((prev) => (prev ?? []).map((d) => (d.device_id === id ? { ...d, approved: true } : d)));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not approve this device.");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function unlink(id: string) {
     setBusyId(id);
@@ -122,21 +136,34 @@ export function DevicesSheet({
                     </button>
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    aria-label={`Unlink ${d.name ?? d.device_id}`}
-                    onClick={() => setConfirmId(d.device_id)}
-                    className="shrink-0 rounded-full p-2 text-danger hover:bg-hover"
-                  >
-                    <Trash2 size={20} />
-                  </button>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {!d.approved && d.device_id !== myDeviceId && (
+                      <button
+                        type="button"
+                        disabled={busyId === d.device_id}
+                        onClick={() => void approve(d.device_id)}
+                        className="rounded-full bg-brand px-3 py-1.5 text-micro font-bold text-white disabled:opacity-50"
+                      >
+                        {busyId === d.device_id ? "Approving…" : "Approve"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Unlink ${d.name ?? d.device_id}`}
+                      onClick={() => setConfirmId(d.device_id)}
+                      className="rounded-full p-2 text-danger hover:bg-hover"
+                    >
+                      <Trash2 size={20} />
+                    </button>
+                  </span>
                 )}
               </div>
             ))
           )}
           <p className="mt-3 text-caption leading-relaxed text-muted">
-            A device only receives your messages after your phone approves it. Unlinking stops it
-            receiving new messages at once — its stored messages stay on that device.
+            A device only receives your messages after it is approved — by your phone, or here
+            with Approve. Unlinking stops it receiving new messages at once — its stored messages
+            stay on that device.
           </p>
           {error && <p className="mt-2 text-caption text-danger">{error}</p>}
           <div className="mt-4 flex gap-2.5">

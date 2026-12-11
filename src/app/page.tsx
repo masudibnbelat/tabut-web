@@ -1,4 +1,4 @@
-// Landing page (v1.4.24) — two cards, one screen.
+// Landing page (v1.4.25) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -486,18 +486,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.24
+            Tabut Web v1.4.25
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.24
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.25
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.24
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.25
           </span>
         ) : (
-          <span>Tabut Web v1.4.24</span>
+          <span>Tabut Web v1.4.25</span>
         )}
       </footer>
     </div>

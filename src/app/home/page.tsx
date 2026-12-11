@@ -17,6 +17,7 @@ import {
   LogOut,
   MessageCircle,
   Mic,
+  MonitorSmartphone,
   MonitorUp,
   Moon,
   Paperclip,
@@ -106,6 +107,7 @@ import { StoriesPanel } from "@/components/StoriesTab";
 import { SharePanel } from "@/components/SharePanel";
 import { useShareHost } from "@/lib/share";
 import { NewChatSheet, NewGroupSheet, PlusMenu } from "@/components/Sheets";
+import { DevicesSheet } from "@/components/DevicesSheet";
 import { BlackHoleSheet, ShareSheet, type LiveShare } from "@/components/ShareSheet";
 
 type Tab = "chats" | "buddies" | "story" | "share" | "settings";
@@ -149,6 +151,7 @@ export default function HomePage() {
   const [typingFrom, setTypingFrom] = useState<string | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [devicesOpen, setDevicesOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const shareHost = useShareHost(session?.token ?? "");
   const [sendError, setSendError] = useState("");
@@ -2123,6 +2126,18 @@ export default function HomePage() {
                 role="menuitem"
                 onClick={() => {
                   setUserMenuOpen(false);
+                  setDevicesOpen(true);
+                }}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left text-body hover:bg-hover"
+              >
+                <MonitorSmartphone size={20} className="shrink-0 text-muted" />
+                Linked devices
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setUserMenuOpen(false);
                   setTheme(theme === "dark" ? "light" : "dark");
                 }}
                 className="flex w-full items-center gap-3 px-4 py-3 text-left text-body hover:bg-hover"
@@ -2752,6 +2767,13 @@ export default function HomePage() {
         onClose={() => setNewChatOpen(false)}
         session={session}
         onOpenChat={openDm}
+      />
+      <DevicesSheet
+        open={devicesOpen}
+        onClose={() => setDevicesOpen(false)}
+        session={session}
+        myDeviceId={deviceState.deviceId}
+        onUnlinkedMyDevice={handleUnlinkedMyDevice}
       />
       <NewGroupSheet
         open={newGroupOpen}

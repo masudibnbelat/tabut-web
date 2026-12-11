@@ -862,6 +862,15 @@ export async function deleteDevice(token: string, deviceId: string): Promise<voi
   await apiFetch(`/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE", token });
 }
 
+/** POST /devices/:id/approve — approve one of my devices. The phone
+ * calls this after scanning the link QR; the web calls it when this
+ * browser is the account's primary (no approved device exists yet,
+ * so it approves itself — v1.4.25) and from the Linked devices
+ * sheet to approve another waiting browser. */
+export async function approveDevice(token: string, deviceId: string): Promise<void> {
+  await apiFetch(`/devices/${encodeURIComponent(deviceId)}/approve`, { method: "POST", token, body: {} });
+}
+
 export async function listUserDevices(username: string): Promise<{ device_id: string; public_key: string; platform?: string | null; approved: boolean }[]> {
   const r = await apiFetch<{ devices: { device_id: string; public_key: string; platform?: string | null; approved: boolean }[] }>(
     `/users/${encodeURIComponent(username)}/devices`,

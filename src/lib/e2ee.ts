@@ -1655,6 +1655,9 @@ export function createServerE2eeApi(token: string): E2eeApi {
 // Device linking — the state machine the home page drives after login.
 //   none     -> no device record yet: generate id + identity, register
 //   waiting  -> registered, approved:false: show QR, poll GET /devices
+//               (unless the account has no approved device at all —
+//               then this browser is the primary and self-approves,
+//               v1.4.25, so web-only accounts reach the chats)
 //   ready    -> approved: prekeys uploaded, connect /ws?device_id=...
 //   gone     -> the server no longer lists our device (deleted on the
 //               phone, or another browser unlinked it): start over.
@@ -1692,12 +1695,32 @@ export async function linkDevice(client: E2eeClient, token: string): Promise<Lin
   // Is our device still on the server, and approved yet?
   try {
     const r = await apiFetch<{ devices: { device_id: string; approved: boolean }[] }>(`/devices`, { token });
-    const mine = (r.devices ?? []).find((d) => d.device_id === rec!.device_id);
+    const devices = r.devices ?? [];
+    const mine = devices.find((d) => d.device_id === rec!.device_id);
     if (!mine) {
       client.clearDeviceRecord();
       return { status: "gone", deviceId: rec.device_id };
     }
     if (!mine.approved) {
+      // No approved device on the account at all (v1.4.25): this
+      // account was created on the web and has no phone that
+      // could scan the QR — waiting would deadlock on the
+      // "Scan Now" screen forever. Like the phone, which
+      // self-approves as the primary device, this browser
+      // becomes the primary and approves itself. When an
+      // approved device exists, nothing changes: we keep
+      // waiting for it to approve us.
+      if (!devices.some((d) => d.approved)) {
+        try {
+          await apiFetch(`/devices/${encodeURIComponent(mine.device_id)}/approve`, { method: "POST", token, body: {} });
+          client.setDeviceRecord({ device_id: mine.device_id, approved: true });
+          await client.ensurePrekeys(mine.device_id);
+          return { status: "ready", deviceId: mine.device_id };
+        } catch {
+          // Self-approval failed (server unreachable mid-call):
+          // fall through to waiting; the next poll retries.
+        }
+      }
       client.setDeviceRecord({ device_id: mine.device_id, approved: false });
       return { status: "waiting", deviceId: mine.device_id };
     }
