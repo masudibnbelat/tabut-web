@@ -1,14 +1,23 @@
 // ---------------------------------------------------------------------------
 // Tabut web client — typed API + WebSocket helpers for the Tabut server.
-// Server: Axum/Rust, live at https://tabut.onrender.com (v1.4.0).
-// Phone app: Tabut Kotlin/Compose v3.12.5 (screenshots v3.7.1).
+// Server: Axum/Rust. Its address comes ONLY from the
+// NEXT_PUBLIC_TABUT_API_URL env variable (v1.4.29) — never
+// hardcoded here, so the code carries no raw API address.
+// Set it in Vercel (Project → Settings → Environment
+// Variables) or in .env.local for local dev; see README.md.
 // Only endpoints the server or the current app actually use are called here.
-// See README.md for what works today and what is honestly out of scope.
 // ---------------------------------------------------------------------------
 
 export const API_URL: string = (
-  process.env.NEXT_PUBLIC_TABUT_API_URL ?? "https://tabut.onrender.com"
+  process.env.NEXT_PUBLIC_TABUT_API_URL ?? ""
 ).replace(/\/+$/, "");
+
+if (!API_URL && typeof window !== "undefined") {
+  console.error(
+    "NEXT_PUBLIC_TABUT_API_URL is not set — Tabut Web cannot reach its server. " +
+      "Set it in Vercel (Settings → Environment Variables) or .env.local, then redeploy.",
+  );
+}
 
 export function wsUrl(token: string, deviceId?: string): string {
   const base = API_URL.replace(/^http:/, "ws:").replace(/^https:/, "wss:");

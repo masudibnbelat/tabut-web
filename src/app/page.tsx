@@ -1,4 +1,4 @@
-// Landing page (v1.4.28) — two cards, one screen.
+// Landing page (v1.4.30) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -133,7 +133,7 @@ export default function LandingPage() {
     let alive = true;
     const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     (async () => {
-      // Keep retrying until the server answers (v1.4.28): a
+      // Keep retrying until the server answers (v1.4.30): a
       // Render cold start can outlast a fixed retry burst, and
       // the footer must heal itself instead of staying on
       // "Server unreachable" while the QR already works. Once
@@ -152,7 +152,7 @@ export default function LandingPage() {
           failures++;
           // Stay on "Waking server…" through a normal cold
           // start (~1 min of retries) before calling it
-          // unreachable (v1.4.28); retries continue either way.
+          // unreachable (v1.4.30); retries continue either way.
           if (failures >= 6 && alive) {
             setHealthError(true);
             setHealthWaking(false);
@@ -176,7 +176,7 @@ export default function LandingPage() {
   // lives 10 minutes (server 1.5.7) — on expiry a fresh QR is
   // drawn silently. Start failures back off (5s doubling to
   // 60s): hammering /link/start every 4s once burned the
-  // server's hourly link budget and kept the QR dead (v1.4.28).
+  // server's hourly link budget and kept the QR dead (v1.4.30).
   useEffect(() => {
     if (loadSession()) {
       router.replace("/home");
@@ -193,9 +193,18 @@ export default function LandingPage() {
       api: createServerE2eeApi(""),
       myUsername: () => null,
     });
+    // The QR shows on large screens only (desktop/laptop,
+    // >=1024px): a phone or tablet visitor cannot scan its own
+    // screen, so on small screens the QR block is hidden and
+    // no link code is requested at all (v1.4.30).
+    const largeScreen = window.matchMedia("(min-width: 1024px)");
     const run = async () => {
       let backoffMs = 5000;
       while (alive) {
+        if (!largeScreen.matches) {
+          await wait(2000);
+          continue;
+        }
         try {
           const prep = await client.prepareQrLink();
           let started;
@@ -232,6 +241,10 @@ export default function LandingPage() {
           while (alive && !refresh) {
             await wait(2000);
             if (!alive) return;
+            if (!largeScreen.matches) {
+              refresh = true; // window shrank: stop polling, outer loop idles
+              break;
+            }
             try {
               const st = await linkStatus(started.code);
               if (st.status === "approved") {
@@ -460,7 +473,7 @@ export default function LandingPage() {
                           }`}
                         >
                           {recommended && (
-                            <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-success px-1.5 py-px text-micro font-bold whitespace-nowrap text-white">
+                            <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-success px-1 py-[2px] text-[10px] leading-none font-bold whitespace-nowrap text-white">
                               Recommended
                             </span>
                           )}
@@ -492,14 +505,14 @@ export default function LandingPage() {
             </div>
           </motion.section>
 
-          {/* Right: QR code on top, login form below */}
+          {/* Right: QR code on top (large screens only), login form below */}
           <motion.section
             className="flex flex-col rounded-[28px] border border-line bg-panel px-6 py-5 shadow-xl sm:px-8 [@media(min-height:821px)]:py-8"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.05 }}
           >
-            <div className="flex flex-col items-center">
+            <div className="hidden lg:flex lg:flex-col lg:items-center">
               <h2 className="text-center text-headline font-bold">Scan Now</h2>
               <div className="mt-3 flex aspect-square w-[min(300px,78vw,30vh)] items-center justify-center overflow-hidden rounded-[20px] bg-white p-2">
                 {qrUrl ? (
@@ -526,7 +539,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-3 border-t border-line pt-3 [@media(min-height:821px)]:mt-6 [@media(min-height:821px)]:pt-5">
+            <div className="lg:mt-3 lg:border-t lg:border-line lg:pt-3 lg:[@media(min-height:821px)]:mt-6 lg:[@media(min-height:821px)]:pt-5">
               <h3 className="mb-3 text-center text-headline font-bold">
                 Log in
               </h3>
@@ -607,20 +620,20 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online · v
-            {health.version} · Tabut Web v1.4.28
+            {health.version} · Tabut Web v1.4.30
           </span>
         ) : healthError ? (
           <span>
             <span className="font-bold text-danger">●</span> Server unreachable
-            · Tabut Web v1.4.28
+            · Tabut Web v1.4.30
           </span>
         ) : healthWaking ? (
           <span>
             <span className="font-bold text-warntext">●</span> Waking server… ·
-            Tabut Web v1.4.28
+            Tabut Web v1.4.30
           </span>
         ) : (
-          <span>Tabut Web v1.4.28</span>
+          <span>Tabut Web v1.4.30</span>
         )}
       </footer>
     </div>

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  API_URL,
   ApiError,
   createShare,
   joinShare,
@@ -262,7 +263,7 @@ export function ShareSheet({
                 if (p?.password) setJoinPassword(p.password);
               }}
               rows={3}
-              placeholder="https://tabut.onrender.com/share/…?p=…"
+              placeholder={`${API_URL}/share/…?p=…`}
               className="mt-1.5 w-full resize-none rounded-[16px] border border-line bg-card p-4 text-body outline-none"
             />
           </label>
