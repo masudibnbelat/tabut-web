@@ -1,4 +1,4 @@
-// Landing page (v1.4.26) — two cards, one screen.
+// Landing page (v1.4.27) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -51,17 +51,28 @@ import { detectPhoneAbi, type PhonePick } from "@/lib/device";
 
 const ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "universal"];
 const ABI_CAPTION: Record<string, string> = {
-  "arm64-v8a": "New phones · 64-bit",
+  "arm64-v8a": "New phones",
   "armeabi-v7a": "Older & low-RAM phones",
   universal: "Works on every phone",
 };
+const ABI_SEGMENT: Record<string, string> = {
+  "arm64-v8a": "New phone",
+  "armeabi-v7a": "Old phone",
+  universal: "All phones",
+};
 const RELEASE_CACHE_KEY = "tabut-web-release";
 
-function readCachedRelease(): { release: LatestRelease; fresh: boolean } | null {
+function readCachedRelease(): {
+  release: LatestRelease;
+  fresh: boolean;
+} | null {
   try {
     const raw = localStorage.getItem(RELEASE_CACHE_KEY);
     if (!raw) return null;
-    const { release } = JSON.parse(raw) as { at: number; release: LatestRelease };
+    const { release } = JSON.parse(raw) as {
+      at: number;
+      release: LatestRelease;
+    };
     // The cache only paints the card instantly; the live
     // lookup always runs behind it (v1.4.24), so a new
     // release replaces the cached one on the same visit.
@@ -120,24 +131,31 @@ export default function LandingPage() {
 
   useEffect(() => {
     let alive = true;
-    const delays = [0, 4000, 10000, 20000];
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     (async () => {
-      for (const d of delays) {
-        if (d > 0) await new Promise((r) => setTimeout(r, d));
-        if (!alive) return;
+      // Keep retrying until the server answers (v1.4.27): a
+      // Render cold start can outlast a fixed retry burst, and
+      // the footer must heal itself instead of staying on
+      // "Server unreachable" while the QR already works. Once
+      // online, recheck every minute.
+      let failures = 0;
+      while (alive) {
         try {
           const h = await getHealth();
           if (!alive) return;
           setHealth(h);
+          setHealthError(false);
           setHealthWaking(false);
-          return;
+          failures = 0;
+          await wait(60000);
         } catch {
-          // keep trying while the server wakes
+          failures++;
+          if (failures >= 3 && alive) {
+            setHealthError(true);
+            setHealthWaking(false);
+          }
+          await wait(failures === 1 ? 4000 : failures === 2 ? 10000 : 15000);
         }
-      }
-      if (alive) {
-        setHealthError(true);
-        setHealthWaking(false);
       }
     })();
     return () => {
@@ -193,7 +211,11 @@ export default function LandingPage() {
           if (!alive) return;
           const url = await QRCode.toDataURL(
             deviceLinkUri(prep.deviceId, "Tabut Web", started.code),
-            { width: 640, margin: 1, color: { dark: "#111111", light: "#ffffff" } },
+            {
+              width: 640,
+              margin: 1,
+              color: { dark: "#111111", light: "#ffffff" },
+            },
           );
           if (!alive) return;
           setQrUrl(url);
@@ -205,7 +227,10 @@ export default function LandingPage() {
             try {
               const st = await linkStatus(started.code);
               if (st.status === "approved") {
-                client.setDeviceRecord({ device_id: st.device_id, approved: true });
+                client.setDeviceRecord({
+                  device_id: st.device_id,
+                  approved: true,
+                });
                 saveSession({
                   token: st.token,
                   username: st.username,
@@ -216,7 +241,10 @@ export default function LandingPage() {
                 return;
               }
             } catch (e) {
-              if (e instanceof ApiError && (e.status === 410 || e.status === 404)) {
+              if (
+                e instanceof ApiError &&
+                (e.status === 410 || e.status === 404)
+              ) {
                 refresh = true; // expired or replaced: draw a fresh QR
               }
               // Any other failure is a network blip: keep polling.
@@ -255,7 +283,10 @@ export default function LandingPage() {
       setSelectedApk(r.recommended);
       setReleaseError(false);
       try {
-        localStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ at: Date.now(), release: r }));
+        localStorage.setItem(
+          RELEASE_CACHE_KEY,
+          JSON.stringify({ at: Date.now(), release: r }),
+        );
       } catch {
         // cache is best-effort
       }
@@ -311,7 +342,9 @@ export default function LandingPage() {
       router.push("/home");
     } catch (err) {
       setLoginError(
-        err instanceof ApiError ? err.message : "Login failed. Check your connection and try again.",
+        err instanceof ApiError
+          ? err.message
+          : "Login failed. Check your connection and try again.",
       );
     } finally {
       setLoginBusy(false);
@@ -319,7 +352,9 @@ export default function LandingPage() {
   }
 
   const assets = release
-    ? [...release.assets].sort((a, b) => ABI_ORDER.indexOf(a.abi) - ABI_ORDER.indexOf(b.abi))
+    ? [...release.assets].sort(
+        (a, b) => ABI_ORDER.indexOf(a.abi) - ABI_ORDER.indexOf(b.abi),
+      )
     : [];
 
   return (
@@ -355,7 +390,11 @@ export default function LandingPage() {
             <h1 className="mt-5 text-headline font-bold whitespace-nowrap">
               Download and Install Tabut <span className="text-brand">APK</span>
             </h1>
-            {release && <p className="mt-1.5 text-caption text-muted">Tabut for Android · v{release.version}</p>}
+            {release && (
+              <p className="mt-1.5 text-caption text-muted">
+                Tabut for Android · v{release.version}
+              </p>
+            )}
 
             <div className="mt-6 w-full max-w-[340px]">
               {releaseBusy && !release && <Spinner label="Checking GitHub…" />}
@@ -385,48 +424,46 @@ export default function LandingPage() {
 
               {assets.length > 0 && (
                 <>
-                  <div className="mb-3 flex flex-wrap justify-center gap-1.5 pt-2" role="radiogroup" aria-label="Choose APK">
+                  <div
+                    className="mt-3 flex rounded-full border border-line bg-surface p-1"
+                    role="radiogroup"
+                    aria-label="Choose APK"
+                  >
                     {assets.map((a) => {
                       const selected = selectedApk?.name === a.name;
-                      const forThisPhone = phonePick?.detected && phonePick.abi === a.abi;
+                      const recommended =
+                        phonePick?.detected && phonePick.abi === a.abi;
                       return (
                         <button
                           key={a.name}
                           type="button"
                           role="radio"
                           aria-checked={selected}
+                          aria-label={`${a.abi} — ${ABI_CAPTION[a.abi] ?? a.label}`}
                           onClick={() => {
                             apkTouched.current = true;
                             setSelectedApk(a);
                           }}
-                          className={`relative rounded-[16px] border px-3.5 py-2 text-center transition-colors ${
+                          className={`relative flex-1 rounded-full py-2.5 text-caption font-semibold whitespace-nowrap transition-colors ${
                             selected
-                              ? "border-brand bg-brand text-white"
-                              : "border-line bg-surface text-muted"
+                              ? "bg-brand text-white shadow"
+                              : "text-muted hover:bg-hover"
                           }`}
                         >
-                          {forThisPhone && (
-                            <span
-                              className={`absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-px text-micro font-bold whitespace-nowrap ${
-                                selected ? "bg-white text-brand" : "bg-brand text-white"
-                              }`}
-                            >
-                              For your phone
+                          {recommended && (
+                            <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-success px-1.5 py-px text-micro font-bold whitespace-nowrap text-white">
+                              Recommended
                             </span>
                           )}
-                          <span className="block text-caption font-semibold">
-                            {a.abi} · {formatMB(a.size)}
-                          </span>
-                          <span className={`mt-0.5 block text-micro ${selected ? "text-white/80" : "text-faint"}`}>
-                            {ABI_CAPTION[a.abi] ?? a.label}
-                          </span>
+                          {ABI_SEGMENT[a.abi] ?? a.abi}
                         </button>
                       );
                     })}
                   </div>
-                  {phonePick?.detected && (
-                    <p className="-mt-1 mb-3 flex items-center justify-center gap-1 text-caption text-success">
-                      <CheckCircle2 size={14} /> Picked for your phone — tap another if needed
+                  {selectedApk && (
+                    <p className="mt-2.5 mb-3 text-caption text-muted">
+                      {selectedApk.abi} ·{" "}
+                      {ABI_CAPTION[selectedApk.abi] ?? selectedApk.label}
                     </p>
                   )}
                   <PrimaryButton
@@ -437,7 +474,9 @@ export default function LandingPage() {
                     className="w-full"
                   >
                     <Download size={19} />
-                    {selectedApk ? `Download · ${formatMB(selectedApk.size)}` : "Download"}
+                    {selectedApk
+                      ? `Download · ${formatMB(selectedApk.size)}`
+                      : "Download"}
                   </PrimaryButton>
                 </>
               )}
@@ -456,7 +495,11 @@ export default function LandingPage() {
               <div className="mt-3 flex aspect-square w-[min(300px,78vw,30vh)] items-center justify-center overflow-hidden rounded-[20px] bg-white p-2">
                 {qrUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={qrUrl} alt="Tabut link QR code" className="h-full w-full" />
+                  <img
+                    src={qrUrl}
+                    alt="Tabut link QR code"
+                    className="h-full w-full"
+                  />
                 ) : qrError ? (
                   <div className="flex flex-col items-center gap-3">
                     <QrCode size={56} className="text-muted" />
@@ -475,58 +518,76 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-3 border-t border-line pt-3 [@media(min-height:821px)]:mt-6 [@media(min-height:821px)]:pt-5">
-              <h3 className="mb-3 text-center text-headline font-bold">Log in</h3>
+              <h3 className="mb-3 text-center text-headline font-bold">
+                Log in
+              </h3>
               <form onSubmit={handleContinue}>
-              <div className="relative mb-2.5">
-                <input
-                  className="w-full rounded-[14px] border border-line bg-surface px-4 py-3 pr-11 text-body outline-none focus:border-brand"
-                  placeholder="Username"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/ /g, ""))}
-                />
-                <span className="absolute top-1/2 right-3.5 -translate-y-1/2">
-                  {checking ? (
-                    <Loader2 size={20} className="animate-spin text-muted" />
-                  ) : exists === true ? (
-                    <XCircle size={20} className="text-danger" />
-                  ) : exists === false ? (
-                    <CheckCircle2 size={20} className="text-success" />
-                  ) : null}
-                </span>
-              </div>
-              {exists !== null && (
-                <p className={`mb-2.5 text-caption ${exists ? "text-danger" : "text-success"}`}>
-                  {exists ? "Already registered" : "New account will be created"}
-                </p>
-              )}
-              <div className="relative mb-3">
-                <input
-                  className="w-full rounded-[14px] border border-line bg-surface px-4 py-3 pr-11 text-body outline-none focus:border-brand"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password (digits only)"
-                  autoComplete="current-password"
-                  inputMode="numeric"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value.replace(/\D/g, ""))}
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted"
-                >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
-              </div>
-              {loginError && (
-                <div className="mb-3 rounded-[14px] bg-dangerbg p-3 text-caption leading-relaxed text-danger">
-                  {loginError}
+                <div className="relative mb-2.5">
+                  <input
+                    className="w-full rounded-[14px] border border-line bg-surface px-4 py-3 pr-11 text-body outline-none focus:border-brand"
+                    placeholder="Username"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) =>
+                      setUsername(
+                        e.target.value.toLowerCase().replace(/ /g, ""),
+                      )
+                    }
+                  />
+                  <span className="absolute top-1/2 right-3.5 -translate-y-1/2">
+                    {checking ? (
+                      <Loader2 size={20} className="animate-spin text-muted" />
+                    ) : exists === true ? (
+                      <XCircle size={20} className="text-danger" />
+                    ) : exists === false ? (
+                      <CheckCircle2 size={20} className="text-success" />
+                    ) : null}
+                  </span>
                 </div>
-              )}
-              <PrimaryButton type="submit" disabled={loginBusy} className="w-full">
-                {loginBusy ? "Continuing…" : "Continue"}
-              </PrimaryButton>
+                {exists !== null && (
+                  <p
+                    className={`mb-2.5 text-caption ${exists ? "text-danger" : "text-success"}`}
+                  >
+                    {exists
+                      ? "Already registered"
+                      : "New account will be created"}
+                  </p>
+                )}
+                <div className="relative mb-3">
+                  <input
+                    className="w-full rounded-[14px] border border-line bg-surface px-4 py-3 pr-11 text-body outline-none focus:border-brand"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Password (digits only)"
+                    autoComplete="current-password"
+                    inputMode="numeric"
+                    value={password}
+                    onChange={(e) =>
+                      setPassword(e.target.value.replace(/\D/g, ""))
+                    }
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted"
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+                {loginError && (
+                  <div className="mb-3 rounded-[14px] bg-dangerbg p-3 text-caption leading-relaxed text-danger">
+                    {loginError}
+                  </div>
+                )}
+                <PrimaryButton
+                  type="submit"
+                  disabled={loginBusy}
+                  className="w-full"
+                >
+                  {loginBusy ? "Continuing…" : "Continue"}
+                </PrimaryButton>
               </form>
             </div>
           </motion.section>
@@ -536,19 +597,21 @@ export default function LandingPage() {
       <footer className="px-[5%] pb-3 text-center text-micro text-faint [@media(min-height:821px)]:pb-5">
         {health ? (
           <span>
-            <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.26
+            <span className="font-bold text-success">●</span> Server online · v
+            {health.version} · Tabut Web v1.4.27
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.26
+            <span className="font-bold text-danger">●</span> Server unreachable
+            · Tabut Web v1.4.27
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.26
+            <span className="font-bold text-warntext">●</span> Waking server… ·
+            Tabut Web v1.4.27
           </span>
         ) : (
-          <span>Tabut Web v1.4.26</span>
+          <span>Tabut Web v1.4.27</span>
         )}
       </footer>
     </div>
