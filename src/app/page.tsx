@@ -1,4 +1,4 @@
-// Landing page (v1.4.32) — two cards, one screen.
+// Landing page (v1.4.33) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -147,11 +147,14 @@ export default function LandingPage() {
           // Stay on "Waking server…" through a normal cold
           // start (~1 min of retries) before calling it
           // unreachable (v1.4.30); retries continue either way.
-          if (failures >= 6 && alive) {
+          if (failures >= 20 && alive) {
             setHealthError(true);
             setHealthWaking(false);
           }
-          await wait(failures === 1 ? 4000 : failures === 2 ? 10000 : 15000);
+          // Retry every 3s while waking (v1.4.33) so the
+          // footer flips to online within seconds of the
+          // server answering, not up to 15s later.
+          await wait(3000);
         }
       }
     })();
@@ -219,6 +222,14 @@ export default function LandingPage() {
             throw e;
           }
           if (!alive) return;
+          // The link code came from the server, so it is awake
+          // (v1.4.33): say so in the footer at once instead of
+          // leaving "Waking server…" under a working QR while
+          // the health loop catches up. The next health answer
+          // fills in the version.
+          setHealth((h) => h ?? { status: "ok", version: "" });
+          setHealthError(false);
+          setHealthWaking(false);
           const url = await QRCode.toDataURL(
             deviceLinkUri(prep.deviceId, "Tabut Web", started.code),
             { width: 640, margin: 1, color: { dark: "#111111", light: "#ffffff" } },
@@ -584,19 +595,19 @@ export default function LandingPage() {
       <footer className="px-[5%] pb-3 text-center text-micro text-faint [@media(min-height:821px)]:pb-5">
         {health ? (
           <span>
-            <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.32
+            <span className="font-bold text-success">●</span> Server online
+            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.33
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.32
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.33
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.32
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.33
           </span>
         ) : (
-          <span>Tabut Web v1.4.32</span>
+          <span>Tabut Web v1.4.33</span>
         )}
       </footer>
     </div>

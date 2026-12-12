@@ -374,7 +374,7 @@ async function parseError(res: Response): Promise<string> {
 
 export async function apiFetch<T>(
   path: string,
-  opts: { method?: string; token?: string; body?: unknown } = {},
+  opts: { method?: string; token?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   // Content-Type only with a body (v1.4.32): a plain GET stays a
   // CORS "simple request" — no preflight round-trip for the
@@ -395,7 +395,7 @@ export async function apiFetch<T>(
       method: opts.method ?? "GET",
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
     });
   } catch {
     throw new ApiError(0, "Could not reach the Tabut server. Check your internet connection.");
@@ -416,7 +416,10 @@ export interface HealthRes {
 }
 
 export async function getHealth(): Promise<HealthRes> {
-  return apiFetch<HealthRes>("/health");
+  // Shorter timeout (v1.4.33): the footer retries every 3s
+  // while the server wakes, so a hung health fetch must give
+  // up fast instead of holding the "Waking server…" state.
+  return apiFetch<HealthRes>("/health", { timeoutMs: 8000 });
 }
 
 export interface LoginRes {
