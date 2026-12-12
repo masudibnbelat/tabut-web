@@ -4,10 +4,8 @@
 
 **The web client for Tabut — end-to-end encrypted messaging in your browser.**
 
-On a desktop or laptop, scan the QR with the Tabut phone app and this
-browser becomes a real second device: same chats, same encryption, no
-password typed twice. On phones and tablets there is no QR — you
-can't scan your own screen — just the login form and the app download.
+Scan the QR with the Tabut phone app and this browser becomes a real
+second device: same chats, same encryption, no password typed twice.
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)
@@ -20,15 +18,15 @@ can't scan your own screen — just the login form and the app download.
 
 ## What it does
 
-| Area              | Details                                                                                                                                                                                                                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sign in**       | On large screens (desktop/laptop), scan the landing-page QR with the phone app — the browser signs itself in and lands in your chats. Username + password works everywhere, including creating a brand-new account with no phone at all. |
-| **Chats**         | 1-1 and group chat, replies, reactions, pins, edit/delete, forwarding, disappearing-message timers, screen-protect enforcement (no save/forward while it's on).                                                                          |
-| **Media**         | Photos, videos, voice notes, documents, stickers — auto-downloaded and ready to open, drag & drop files straight into a chat.                                                                                                            |
-| **Stories**       | View and post stories, with view counts.                                                                                                                                                                                                 |
-| **Share**         | Screen/camera share links (blind-auth: the password never reaches the server) and join-with-link.                                                                                                                                        |
-| **Devices**       | Linked-devices list with approve/unlink; a web-only account's first browser becomes its primary device automatically.                                                                                                                    |
-| **Download card** | The landing page always offers the latest Android release and picks the right APK for the visitor's phone — **New phone / Old phone / All phones**, with a **Recommended** tag on the auto-picked one.                                   |
+| Area | Details |
+|---|---|
+| **Sign in** | Scan the landing-page QR with the phone app — the browser signs itself in and lands in your chats. Username + password works too and goes **straight to your chats** — no QR scan after a password login, whether or not the account also has a phone — including creating a brand-new account with no phone at all. |
+| **Chats** | 1-1 and group chat, replies, reactions, pins, edit/delete, forwarding, disappearing-message timers, screen-protect enforcement (no save/forward while it's on). |
+| **Media** | Photos, videos, voice notes, documents, stickers — auto-downloaded and ready to open, drag & drop files straight into a chat. |
+| **Stories** | View and post stories, with view counts. |
+| **Share** | Screen/camera share links (blind-auth: the password never reaches the server) and join-with-link. |
+| **Devices** | Linked-devices list with approve/unlink; a browser that signs in with username + password is approved automatically (v1.4.31). |
+| **Download card** | The landing page always offers the latest Android release and picks the right APK for the visitor's phone — **New phone / Old phone / All phones**, with a **Recommended** tag on the auto-picked one. |
 
 ## Encryption — the honest summary
 
@@ -49,15 +47,15 @@ can't scan your own screen — just the login form and the app download.
 The server address comes **only** from an environment variable —
 it is never hardcoded in the source code.
 
-| Variable                    | Required | Value                                                                                          |
-| --------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_TABUT_API_URL` | **Yes**  | Base URL of the Tabut server, no trailing slash — e.g. `https://your-tabut-server.example.com` |
+| Variable | Required | Value |
+|---|---|---|
+| `NEXT_PUBLIC_TABUT_API_URL` | **Yes** | Base URL of the Tabut server, no trailing slash — e.g. `https://your-tabut-server.example.com` |
 
 > **About "hiding" the API address:** `NEXT_PUBLIC_*` values are baked
 > into the browser bundle at build time, so any visitor can see the
 > API address in their network tab. That is true of every web app —
 > an API address is not a secret and cannot be hidden from the
-> browser that has to call it. What the env variable _does_ give you:
+> browser that has to call it. What the env variable *does* give you:
 > the address stays out of the source code and repo, and you can
 > point the site at a different server without touching code.
 > Real secrets (tokens, keys) never belong in `NEXT_PUBLIC_*` —
@@ -83,8 +81,8 @@ Point `NEXT_PUBLIC_TABUT_API_URL` at a running Tabut server
 2. **Before the first deploy**, open
    **Project → Settings → Environment Variables** and add:
 
-   | Name                        | Value                                            |
-   | --------------------------- | ------------------------------------------------ |
+   | Name | Value |
+   |---|---|
    | `NEXT_PUBLIC_TABUT_API_URL` | your Tabut server's base URL (no trailing slash) |
 
 3. Deploy. The landing footer should read
@@ -108,12 +106,9 @@ Browser (this app) ──HTTPS / WSS──► Tabut server (Rust/Axum) ◄──
 - **Multi-device E2EE:** every device (phone, each browser) has its
   own identity + prekeys; senders encrypt once per recipient device,
   plus sync copies to their own other devices.
-- **QR sign-in (large screens only):** on desktop/laptop (≥1024px)
-  the landing page offers this browser as a device; scanning with
-  the phone approves it and the browser lands in `/home` signed in.
-  Codes live 10 minutes and refresh silently. On phones and tablets
-  the QR is not shown and no link code is ever requested — the
-  login form and the download card are the whole landing page.
+- **QR sign-in:** the landing page offers this browser as a device;
+  scanning with the phone approves it and the browser lands in
+  `/home` signed in. Codes live 10 minutes and refresh silently.
 - **Latest-release card:** asks the server (`GET /app/latest`) and
   GitHub in parallel and shows the newer answer, revalidating behind
   a short cache so a new publish appears without a manual refresh.
@@ -145,24 +140,11 @@ visitor must understand (technical names only in small captions).
 
 ## Versions
 
-| Piece        | Version                                           |
-| ------------ | ------------------------------------------------- |
-| Tabut Web    | **v1.4.30**                                       |
+| Piece | Version |
+|---|---|
+| Tabut Web | **v1.4.31** |
 | Tabut server | 1.5.7 (real-IP rate limits, 10-minute link codes) |
-| Phone app    | v3.14.4 (GitHub release v3.8.3)                   |
+| Phone app | v3.14.4 (GitHub release v3.8.3) |
 
 Deploy order when both change: **server first, then web** — and
 check the landing footer after each step; it names both versions.
-
-### Recent changes
-
-- **v1.4.30** — QR sign-in shows on large screens only (desktop/
-  laptop); phones and tablets get the login form + download card,
-  and never request a link code. Smaller **Recommended** tag.
-- **v1.4.29** — server address comes only from
-  `NEXT_PUBLIC_TABUT_API_URL`; no raw API URL anywhere in the code.
-- **v1.4.28** — QR start failures back off (5s → 60s) instead of
-  hammering every 4s; footer stays on "Waking server…" through a
-  cold start instead of declaring the server unreachable.
-- **v1.4.27** — APK chooser in plain words (**New phone / Old
-  phone / All phones** + Recommended tag), auto-picked per phone.

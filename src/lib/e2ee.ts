@@ -1654,10 +1654,10 @@ export function createServerE2eeApi(token: string): E2eeApi {
 // ---------------------------------------------------------------------------
 // Device linking — the state machine the home page drives after login.
 //   none     -> no device record yet: generate id + identity, register
-//   waiting  -> registered, approved:false: show QR, poll GET /devices
-//               (unless the account has no approved device at all —
-//               then this browser is the primary and self-approves,
-//               v1.4.25, so web-only accounts reach the chats)
+//   waiting  -> legacy only: registered but approved:false. Since
+//               v1.4.31 this never reaches the UI — a password
+//               login self-approves at once (below), so no QR
+//               approval screen follows a username+password login
 //   ready    -> approved: prekeys uploaded, connect /ws?device_id=...
 //   gone     -> the server no longer lists our device (deleted on the
 //               phone, or another browser unlinked it): start over.
@@ -1702,27 +1702,32 @@ export async function linkDevice(client: E2eeClient, token: string): Promise<Lin
       return { status: "gone", deviceId: rec.device_id };
     }
     if (!mine.approved) {
-      // No approved device on the account at all (v1.4.25): this
-      // account was created on the web and has no phone that
-      // could scan the QR — waiting would deadlock on the
-      // "Scan Now" screen forever. Like the phone, which
-      // self-approves as the primary device, this browser
-      // becomes the primary and approves itself. When an
-      // approved device exists, nothing changes: we keep
-      // waiting for it to approve us.
-      if (!devices.some((d) => d.approved)) {
-        try {
-          await apiFetch(`/devices/${encodeURIComponent(mine.device_id)}/approve`, { method: "POST", token, body: {} });
-          client.setDeviceRecord({ device_id: mine.device_id, approved: true });
-          await client.ensurePrekeys(mine.device_id);
-          return { status: "ready", deviceId: mine.device_id };
-        } catch {
-          // Self-approval failed (server unreachable mid-call):
-          // fall through to waiting; the next poll retries.
-        }
+      // Username+password login goes straight to the chats
+      // (v1.4.31) — no QR approval gate in between, whether or
+      // not the account also has a phone. Holding the account's
+      // own session token already proves ownership (the token
+      // came from the password login, or from a QR link the
+      // phone approved), so this browser approves itself, the
+      // same way the phone self-approves as primary. The QR on
+      // the landing page stays as the no-password way in.
+      // (v1.4.25 self-approved only when no approved device
+      // existed, which still deadlocked password logins on
+      // accounts with a phone — that condition is gone.)
+      try {
+        await apiFetch(`/devices/${encodeURIComponent(mine.device_id)}/approve`, { method: "POST", token, body: {} });
+        client.setDeviceRecord({ device_id: mine.device_id, approved: true });
+        await client.ensurePrekeys(mine.device_id);
+        return { status: "ready", deviceId: mine.device_id };
+      } catch (e) {
+        // Approval call failed (server waking/unreachable):
+        // report an error so the home page retries — never a
+        // QR waiting screen after a password login.
+        return {
+          status: "error",
+          deviceId: mine.device_id,
+          error: e instanceof Error ? e.message : "Could not reach the server.",
+        };
       }
-      client.setDeviceRecord({ device_id: mine.device_id, approved: false });
-      return { status: "waiting", deviceId: mine.device_id };
     }
     client.setDeviceRecord({ device_id: mine.device_id, approved: true });
     await client.ensurePrekeys(mine.device_id);

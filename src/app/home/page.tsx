@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import QRCode from "qrcode";
 import {
   ArrowLeft,
   Bell,
@@ -37,7 +36,6 @@ import {
   ApiError,
   clearSession,
   decodeEnvelope,
-  deviceLinkUri,
   downloadMedia,
   encodeEnvelope,
   formatChatTime,
@@ -180,7 +178,6 @@ export default function HomePage() {
   // v1.1.0 — this browser as a second device (server 1.5.0, E2EE).
   const e2eeRef = useRef<E2eeClient | null>(null);
   const [deviceState, setDeviceState] = useState<LinkState>({ status: "none", deviceId: null });
-  const [deviceQr, setDeviceQr] = useState("");
   const [linkAttempt, setLinkAttempt] = useState(0);
   const [peerE2ee, setPeerE2ee] = useState<Record<string, boolean>>({});
   // ws frame id -> local message id (per-device sends and sync copies
@@ -381,13 +378,12 @@ export default function HomePage() {
     groupsRef.current = groups;
   }, [groups]);
 
-  // ---- device identity + linking (v1.1.0) ---------------------------------
-  // After login this browser registers as a second device, shows the
-  // link QR (the QR code IS the device id), and waits for the phone to
-  // approve it. Nothing connects until the device is approved — an
-  // unapproved device receives nothing, and a legacy (no-device)
-  // socket would steal the phone's live delivery, so there is no
-  // "continue without linking" path.
+  // ---- device identity (v1.1.0, gate removed v1.4.31) ---------------------
+  // After a username+password login this browser registers as a
+  // device and approves itself (holding the account's own token
+  // already proves ownership), then goes straight to the chats —
+  // no QR scan screen in between, phone or no phone. The landing
+  // page QR remains the no-password way in.
   useEffect(() => {
     if (!session) return;
     if (!e2eeRef.current) {
@@ -403,7 +399,8 @@ export default function HomePage() {
       const st = await linkDevice(e2eeRef.current!, session.token);
       if (!alive) return;
       setDeviceState(st);
-      if (st.status === "waiting") timer = setTimeout(run, 3000);
+      if (st.status === "waiting" || st.status === "error")
+        timer = setTimeout(run, 3000);
       else if (st.status === "gone") timer = setTimeout(run, 1000);
     };
     void run();
@@ -413,28 +410,6 @@ export default function HomePage() {
     };
   }, [session, linkAttempt]);
 
-  // QR for the waiting device (same tile style as the landing page).
-  useEffect(() => {
-    if (deviceState.status !== "waiting" || !deviceState.deviceId) {
-      setDeviceQr("");
-      return;
-    }
-    let alive = true;
-    QRCode.toDataURL(deviceLinkUri(deviceState.deviceId, "Tabut Web"), {
-      width: 480,
-      margin: 1,
-      color: { dark: "#111111", light: "#ffffff" },
-    })
-      .then((url) => {
-        if (alive) setDeviceQr(url);
-      })
-      .catch(() => {
-        if (alive) setDeviceQr("");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [deviceState.status, deviceState.deviceId]);
 
   // ---- WebSocket -----------------------------------------------------------
   useEffect(() => {
@@ -1974,44 +1949,32 @@ export default function HomePage() {
     );
   }
 
-  // ---- linking gate (v1.1.0) ------------------------------------------------
-  // Chats stay behind this screen until this browser is an approved
-  // device. An unapproved device receives nothing, and a legacy
-  // socket would steal the phone's live delivery — so there is no
-  // "continue without linking" path.
+  // ---- device setup (v1.4.31) ---------------------------------------------
+  // No QR gate after a password login: this is only the brief
+  // setup moment (register + self-approve + prekeys), or a
+  // server-reachability error with a retry. It heals itself —
+  // the setup effect retries every 3s while in error.
   if (deviceState.status !== "ready") {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-bg px-[6%] py-8 text-ink">
         <div className="w-full max-w-[440px] rounded-[28px] border border-line bg-panel px-6 py-8 text-center shadow-xl sm:px-8">
-          <h1 className="text-headline font-bold">Scan Now</h1>
-          {deviceState.status === "waiting" && deviceQr ? (
-            <>
-              <div className="mx-auto mt-4 flex aspect-square w-[min(300px,78vw,42vh)] items-center justify-center overflow-hidden rounded-[20px] bg-white p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={deviceQr} alt="Tabut device link code — scan from Tabut on your phone" className="block h-full w-full" />
-              </div>
-              <p className="mt-4 flex items-center justify-center gap-2 text-caption text-muted">
-                <Spinner label="" /> Waiting for your phone to approve…
-              </p>
-            </>
-          ) : deviceState.status === "error" ? (
+          <h1 className="text-headline font-bold">Tabut Web</h1>
+          {deviceState.status === "error" ? (
             <>
               <p className="mt-2 mb-4 text-body leading-relaxed text-danger">
-                {deviceState.error ?? "Could not set this browser up as a device."}
+                {deviceState.error ?? "Could not reach the Tabut server."}
               </p>
               <PrimaryButton onClick={() => setLinkAttempt((n) => n + 1)} className="w-full">
                 Try again
               </PrimaryButton>
             </>
           ) : (
-            <>
-              <p className="mt-3 flex items-center justify-center gap-2 text-body text-muted">
-                <Spinner label="" />
-                {deviceState.status === "gone"
-                  ? "This browser was unlinked — setting it up again…"
-                  : "Setting this browser up as your second device…"}
-              </p>
-            </>
+            <p className="mt-3 flex items-center justify-center gap-2 text-body text-muted">
+              <Spinner label="" />
+              {deviceState.status === "gone"
+                ? "This browser was unlinked — setting it up again…"
+                : "Opening your chats…"}
+            </p>
           )}
           <button
             type="button"
