@@ -147,6 +147,9 @@ export default function HomePage() {
   const [wsState, setWsState] = useState<"online" | "connecting" | "offline">("connecting");
   const [composer, setComposer] = useState("");
   const [presence, setPresence] = useState<Presence | null>(null);
+  // Presence for every DM peer in the list (v1.4.39): the green
+  // active dot on avatars, polled like the header.
+  const [presenceMap, setPresenceMap] = useState<Record<string, boolean>>({});
   const [typingFrom, setTypingFrom] = useState<string | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -1095,6 +1098,33 @@ export default function HomePage() {
       clearInterval(t);
     };
   }, [session, activePeer]);
+
+  // Presence for the chat list dots (v1.4.39).
+  const dmPeersKey = dmChats
+    .filter((c) => c.kind === "dm" && c.peerUsername)
+    .map((c) => c.peerUsername as string)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!session || !dmPeersKey) return;
+    let alive = true;
+    const peers = dmPeersKey.split(",");
+    const load = () => {
+      for (const peer of peers) {
+        getPresence(peer)
+          .then((p) => {
+            if (alive) setPresenceMap((m) => (m[peer] === p.online ? m : { ...m, [peer]: p.online }));
+          })
+          .catch(() => undefined);
+      }
+    };
+    load();
+    const t = setInterval(load, 20000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [session, dmPeersKey]);
 
   // ---- auto-scroll ----------------------------------------------------------
   useEffect(() => {
@@ -2451,6 +2481,7 @@ export default function HomePage() {
                     displayName={chatTitle(c)}
                     unread={mutedMap[c.id] ? 0 : c.unread ?? 0}
                     active={activeChatId === c.id}
+                    online={c.kind === "dm" && c.peerUsername ? presenceMap[c.peerUsername] ?? null : null}
                     onClick={() => openChat(c.id)}
                   />
                 ))
@@ -2674,6 +2705,7 @@ export default function HomePage() {
                 username={activeChat.kind === "group" ? activeChat.id : activePeer}
                 displayName={chatTitle(activeChat)}
                 size={44}
+                online={activeChat.kind === "dm" ? presence?.online ?? null : null}
               />
               <button
                 type="button"

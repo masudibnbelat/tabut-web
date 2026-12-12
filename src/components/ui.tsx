@@ -121,11 +121,15 @@ export function Avatar({
   displayName,
   size = 64,
   src,
+  online = null,
 }: {
   username: string;
   displayName?: string | null;
   size?: number;
   src?: string;
+  /** Presence dot (v1.4.39): true = active now (green, gentle
+   * pulse), false = away (grey), null = not a person / unknown. */
+  online?: boolean | null;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const [resolved, setResolved] = useState<AvatarState | undefined>(() =>
@@ -166,9 +170,24 @@ export function Avatar({
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full">
         {!imgFailed ? body : initials(label)}
       </span>
+      {online !== null && (
+        <span
+          className={`absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-panel ${
+            online ? "animate-pulse bg-online" : "bg-faint"
+          }`}
+          style={{
+            width: Math.max(12, Math.round(size * 0.26)),
+            height: Math.max(12, Math.round(size * 0.26)),
+          }}
+          title={online ? "Active now" : "Away"}
+          aria-label={online ? "Active now" : "Away"}
+        />
+      )}
       {!src && resolved?.status === "encrypted" && !imgFailed && (
         <span
-          className="absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-brand text-white shadow"
+          className={`absolute -bottom-0.5 flex items-center justify-center rounded-full bg-brand text-white shadow ${
+            online !== null ? "-left-0.5" : "-right-0.5"
+          }`}
           style={{ width: lockSize, height: lockSize }}
           title="Encrypted photo — only the phone app can show it"
           aria-label="Encrypted photo — only the phone app can show it"
@@ -236,6 +255,7 @@ export function ChatRow({
   avatarSrc,
   unread = 0,
   active = false,
+  online = null,
   onClick,
 }: {
   title: string;
@@ -246,6 +266,7 @@ export function ChatRow({
   avatarSrc?: string;
   unread?: number;
   active?: boolean;
+  online?: boolean | null;
   onClick: () => void;
 }) {
   return (
@@ -258,7 +279,7 @@ export function ChatRow({
         active ? "bg-card" : "hover:bg-hover"
       }`}
     >
-      <Avatar username={username} displayName={displayName} src={avatarSrc} size={64} />
+      <Avatar username={username} displayName={displayName} src={avatarSrc} size={64} online={online} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-row font-semibold">{title}</span>
