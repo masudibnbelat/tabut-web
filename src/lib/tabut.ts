@@ -376,14 +376,26 @@ export async function apiFetch<T>(
   path: string,
   opts: { method?: string; token?: string; body?: unknown } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Content-Type only with a body (v1.4.32): a plain GET stays a
+  // CORS "simple request" — no preflight round-trip for the
+  // health check to hang on while the server wakes.
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.token) headers["Authorization"] = `Bearer ${opts.token}`;
   let res: Response;
   try {
+    // Hard 15s timeout (v1.4.32): a request sent while the free
+    // server sleeps can hang for minutes instead of failing —
+    // the landing footer then sat on "Waking server…" forever
+    // even after the QR already worked, because the health
+    // loop was still awaiting that first fetch. Aborting turns
+    // the hang into a normal failure the retry loops heal from.
+    // (Media/avatar transfers use their own fetch, not this.)
     res = await fetch(`${API_URL}${path}`, {
       method: opts.method ?? "GET",
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: AbortSignal.timeout(15000),
     });
   } catch {
     throw new ApiError(0, "Could not reach the Tabut server. Check your internet connection.");

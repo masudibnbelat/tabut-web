@@ -1,4 +1,4 @@
-// Landing page (v1.4.31) — two cards, one screen.
+// Landing page (v1.4.32) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -127,7 +127,7 @@ export default function LandingPage() {
     let alive = true;
     const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     (async () => {
-      // Keep retrying until the server answers (v1.4.31): a
+      // Keep retrying until the server answers (v1.4.30): a
       // Render cold start can outlast a fixed retry burst, and
       // the footer must heal itself instead of staying on
       // "Server unreachable" while the QR already works. Once
@@ -146,7 +146,7 @@ export default function LandingPage() {
           failures++;
           // Stay on "Waking server…" through a normal cold
           // start (~1 min of retries) before calling it
-          // unreachable (v1.4.31); retries continue either way.
+          // unreachable (v1.4.30); retries continue either way.
           if (failures >= 6 && alive) {
             setHealthError(true);
             setHealthWaking(false);
@@ -170,7 +170,7 @@ export default function LandingPage() {
   // lives 10 minutes (server 1.5.7) — on expiry a fresh QR is
   // drawn silently. Start failures back off (5s doubling to
   // 60s): hammering /link/start every 4s once burned the
-  // server's hourly link budget and kept the QR dead (v1.4.31).
+  // server's hourly link budget and kept the QR dead (v1.4.30).
   useEffect(() => {
     if (loadSession()) {
       router.replace("/home");
@@ -190,7 +190,7 @@ export default function LandingPage() {
     // The QR shows on large screens only (desktop/laptop,
     // >=1024px): a phone or tablet visitor cannot scan its own
     // screen, so on small screens the QR block is hidden and
-    // no link code is requested at all (v1.4.31).
+    // no link code is requested at all (v1.4.30).
     const largeScreen = window.matchMedia("(min-width: 1024px)");
     const run = async () => {
       let backoffMs = 5000;
@@ -585,18 +585,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online · v{health.version} ·
-            Tabut Web v1.4.31
+            Tabut Web v1.4.32
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.31
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.32
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.31
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.32
           </span>
         ) : (
-          <span>Tabut Web v1.4.31</span>
+          <span>Tabut Web v1.4.32</span>
         )}
       </footer>
     </div>
