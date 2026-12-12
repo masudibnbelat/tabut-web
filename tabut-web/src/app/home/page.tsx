@@ -107,7 +107,7 @@ import { SharePanel } from "@/components/SharePanel";
 import { useShareHost } from "@/lib/share";
 import { NewChatSheet, NewGroupSheet, PlusMenu } from "@/components/Sheets";
 import { DevicesSheet } from "@/components/DevicesSheet";
-import { BlackHoleSheet, ShareSheet, type LiveShare } from "@/components/ShareSheet";
+import { BlackHoleSheet, ShareSheet } from "@/components/ShareSheet";
 
 type Tab = "chats" | "buddies" | "story" | "share" | "settings";
 type Filter = "all" | "unread" | "people" | "group" | "buddies";
@@ -174,7 +174,6 @@ export default function HomePage() {
   // v1.0.1 — eye (Share / Black Hole, like the phone home screen) + share.
   const [shareOpen, setShareOpen] = useState(false);
   const [blackHoleOpen, setBlackHoleOpen] = useState(false);
-  const [liveShare, setLiveShare] = useState<LiveShare | null>(null);
   // v1.0.1 — people derived from group membership (buddies live on the phone).
   // v1.1.0 — this browser as a second device (server 1.5.0, E2EE).
   const e2eeRef = useRef<E2eeClient | null>(null);
@@ -2218,7 +2217,7 @@ export default function HomePage() {
           className="relative flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <Avatar username={session.username} displayName={profile?.display_name} size={40} />
-          {liveShare && (
+          {shareHost.status.phase === "live" && (
             <span
               className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-danger"
               aria-label="A share is live"
@@ -2251,7 +2250,7 @@ export default function HomePage() {
               >
                 <Eye size={20} className="shrink-0 text-muted" />
                 <span className="flex-1">Screen share</span>
-                {liveShare && <span className="h-2.5 w-2.5 rounded-full bg-danger" title="A share is live" />}
+                {shareHost.status.phase === "live" && <span className="h-2.5 w-2.5 rounded-full bg-danger" title="A share is live" />}
               </button>
               <button
                 type="button"
@@ -2928,8 +2927,12 @@ export default function HomePage() {
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         session={session}
-        liveShare={liveShare}
-        onLiveChange={setLiveShare}
+        shareStatus={shareHost.status}
+        localStream={shareHost.localStream}
+        viewerFrame={shareHost.viewerFrame}
+        onStartShare={() => void shareHost.start()}
+        onStopShare={() => void shareHost.stop()}
+        onToggleMic={shareHost.toggleMic}
       />
       <BlackHoleSheet
         open={blackHoleOpen}

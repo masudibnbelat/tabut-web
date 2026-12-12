@@ -16,6 +16,7 @@ export function SharePanel({
   onStart,
   onStop,
   onToggleMic,
+  hideWatch = false,
 }: {
   status: ShareStatus;
   localStream: MediaStream | null;
@@ -23,6 +24,8 @@ export function SharePanel({
   onStart: () => void;
   onStop: () => void;
   onToggleMic: () => void;
+  /** Inside the share sheet the Join tab already covers watching. */
+  hideWatch?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [watchLink, setWatchLink] = useState("");
@@ -143,6 +146,7 @@ export function SharePanel({
         {status.error && <p className="mt-2 text-caption text-danger">{status.error}</p>}
       </div>
 
+      {!hideWatch && (
       <div className="mt-4 rounded-[20px] bg-card p-4">
         <p className="text-row font-bold">Watch a share</p>
         <p className="mt-1 text-caption leading-relaxed text-muted">
@@ -163,6 +167,7 @@ export function SharePanel({
           </PrimaryButton>
         </div>
       </div>
+      )}
     </div>
   );
 }

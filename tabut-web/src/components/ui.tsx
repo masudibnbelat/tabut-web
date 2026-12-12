@@ -11,7 +11,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Ban, Clock, Download, Eye, File, Forward, Loader2, Lock, Pause, Play, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { Ban, Check, Clock, Copy, Download, ExternalLink, Eye, File, Forward, Loader2, Lock, MonitorUp, Pause, Play, RotateCcw, Search, Trash2, User, X } from "lucide-react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import {
   downloadMedia,
@@ -604,6 +604,63 @@ export function MediaView({
   );
 }
 
+// ---------------------------------------------------------- LinkActions ---
+/** First link in a message, if any (v1.4.38). Trailing sentence
+ * punctuation is not part of the link. */
+export function firstLink(text: string): string | null {
+  const m = /https?:\/\/[^\s<>"']+/.exec(text);
+  if (!m) return null;
+  return m[0].replace(/[).,!?;:'"\]]+$/, "");
+}
+
+/** A Tabut share link: /share/<room> with its password. */
+export function isShareLink(url: string): boolean {
+  return /\/share\/[A-Za-z0-9_-]+(?:\?p=|#)/.test(url);
+}
+
+/** Buttons under a message that contains a link (v1.4.38): a
+ * share link gets Join share, any link gets Open + Copy — so a
+ * link is one tap to use, never select-and-copy by hand. */
+function LinkActions({ text, mine }: { text: string; mine: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const url = firstLink(text);
+  if (!url) return null;
+  const share = isShareLink(url);
+  const pill = mine
+    ? "bg-white/20 text-white hover:bg-white/30"
+    : "bg-brandcontainer text-brandsoft hover:bg-brand/20";
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url!);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked — the link text stays selectable.
+    }
+  }
+  return (
+    <span className="mt-2 flex flex-wrap gap-2">
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-colors ${pill}`}
+      >
+        {share ? <MonitorUp size={15} /> : <ExternalLink size={15} />}
+        {share ? "Join share" : "Open link"}
+      </a>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-colors ${pill}`}
+      >
+        {copied ? <Check size={15} /> : <Copy size={15} />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
+}
+
 // --------------------------------------------------------- MessageBubble ---
 export function MessageBubble({
   msg,
@@ -703,7 +760,10 @@ export function MessageBubble({
             </span>
           </span>
         ) : (
-          <span className="whitespace-pre-wrap">{msg.text}</span>
+          <>
+            <span className="whitespace-pre-wrap">{msg.text}</span>
+            {!msg.encrypted && <LinkActions text={msg.text} mine={msg.mine} />}
+          </>
         )}
         {/* Meta row under the text, right-aligned — the
             phone's bubble style (v1.4.37): tiny lock when
