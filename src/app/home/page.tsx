@@ -242,6 +242,31 @@ export default function HomePage() {
     saveRequests(requests);
   }, [requests]);
 
+  // Heal stuck accepts (v1.4.35): a chat where I sent a friend
+  // request and the peer already replied, but the buddy entry
+  // never landed (the phone's buddy_accepted control was
+  // ignored before this version). Runs once on load.
+  useEffect(() => {
+    const healed: string[] = [];
+    for (const c of loadDmChats()) {
+      const peer = c.peerUsername;
+      if (!peer || peer === session?.username) continue;
+      const msgs = loadMessages(c.id);
+      const iRequested = msgs.some((m) => m.mine && m.kind === "request");
+      const theyReplied = msgs.some((m) => !m.mine && m.kind !== "request");
+      if (iRequested && theyReplied) healed.push(peer);
+    }
+    if (healed.length) {
+      setBuddies((prev) => {
+        const missing = healed.filter((u) => !prev.some((b) => b.username === u));
+        return missing.length
+          ? [...prev, ...missing.map((username) => ({ username, addedAt: Date.now() }))]
+          : prev;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---- chat helpers --------------------------------------------------------
   const getChatMessages = useCallback((chatId: string): ChatMessage[] => {
     return messages[chatId] ?? loadMessages(chatId);
@@ -533,6 +558,25 @@ export default function HomePage() {
 
           // Buddy request / accept are just envelope kinds (no server endpoint).
           if (kind === "request") {
+            // Both sides asked (v1.4.35): a request arriving
+            // while my own request to them is outstanding is
+            // a mutual yes — connect instead of asking me to
+            // accept a request I already answered by asking.
+            if (
+              sender !== session.username &&
+              loadMessages(`dm:${sender}`).some((m) => m.mine && m.kind === "request")
+            ) {
+              setBuddies((prev) =>
+                prev.some((b) => b.username === sender)
+                  ? prev
+                  : [...prev, { username: sender, addedAt: Date.now() }],
+              );
+              setRequests((prev) => prev.filter((r) => r.username !== sender));
+              touchChat(
+                { id: `dm:${sender}`, kind: "dm", title: sender, peerUsername: sender },
+                "You are now buddies",
+              );
+            } else {
             setRequests((prev) => {
               if (prev.some((r) => r.username === sender)) return prev;
               return [{ username: sender, text, ts: Date.now() }, ...prev];
@@ -541,6 +585,7 @@ export default function HomePage() {
               { id: `dm:${sender}`, kind: "dm", title: sender, peerUsername: sender },
               "Friend request",
             );
+            }
           } else if (kind === "accept") {
             setBuddies((prev) =>
               prev.some((b) => b.username === sender)
@@ -778,6 +823,21 @@ export default function HomePage() {
             }
           } else if (kind === "message" || kind === "sticker" || kind === "contact") {
             const chatId = `dm:${sender}`;
+            // Replying to my friend request is an acceptance
+            // (v1.4.35, same rule as the phone): if I sent this
+            // peer a request and they are now talking to me,
+            // they are my buddy — even if the accept control
+            // was missed.
+            if (
+              sender !== session.username &&
+              loadMessages(chatId).some((m) => m.mine && m.kind === "request")
+            ) {
+              setBuddies((prev) =>
+                prev.some((b) => b.username === sender)
+                  ? prev
+                  : [...prev, { username: sender, addedAt: Date.now() }],
+              );
+            }
             appendMessage({
               id: msgId,
               chatId,
@@ -809,9 +869,32 @@ export default function HomePage() {
               void (async () => {
                 try {
                   const { text: plain } = await e2eeRef.current!.decryptFrom(sender, rawText);
-                  const payload = JSON.parse(plain) as { id?: unknown; emoji?: unknown; text?: unknown; on?: unknown };
+                  const payload = JSON.parse(plain) as {
+                    id?: unknown;
+                    emoji?: unknown;
+                    text?: unknown;
+                    on?: unknown;
+                    tabut_control?: unknown;
+                  };
                   const targetId = typeof payload.id === "string" ? payload.id : "";
-                  if (kind === "delete" && targetId) applyTombstone(chatId, targetId, sender);
+                  if (payload.tabut_control === "buddy_accepted") {
+                    // The phone accepted my friend request
+                    // (v1.4.35): it sends this encrypted control,
+                    // not a kind:"accept" envelope — web ignored
+                    // it, so the peer never became a buddy here
+                    // and Active/Buddies stayed empty after an
+                    // accept. Connect this side now.
+                    setBuddies((prev) =>
+                      prev.some((b) => b.username === sender)
+                        ? prev
+                        : [...prev, { username: sender, addedAt: Date.now() }],
+                    );
+                    setRequests((prev) => prev.filter((r) => r.username !== sender));
+                    touchChat(
+                      { id: chatId, kind: "dm", title: sender, peerUsername: sender },
+                      "You are now buddies",
+                    );
+                  } else if (kind === "delete" && targetId) applyTombstone(chatId, targetId, sender);
                   else if (kind === "react" && targetId)
                     applyReact(chatId, targetId, sender, typeof payload.emoji === "string" ? payload.emoji : "");
                   else if (kind === "edit" && targetId && typeof payload.text === "string")
@@ -1086,7 +1169,13 @@ export default function HomePage() {
 
     // 1-1: first message to a non-buddy is a friend request (kind 'request').
     const peer = activeChat.peerUsername ?? "";
-    const kind = isBuddy ? "message" : "request";
+    // Replying to someone who asked me is an acceptance
+    // (v1.4.35, same as the phone): the reply goes as a
+    // normal message and both sides connect — before this
+    // the reply itself became another friend request and
+    // neither side ever turned into buddies.
+    const replyAccepts = !isBuddy && Boolean(incomingRequest);
+    const kind = isBuddy || replyAccepts ? "message" : "request";
     const id = newId();
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -1114,6 +1203,24 @@ export default function HomePage() {
       e2ee: outcome === "e2ee",
     });
     touchChat(activeChat, text);
+    if (replyAccepts) {
+      setBuddies((prev) =>
+        prev.some((b) => b.username === peer)
+          ? prev
+          : [...prev, { username: peer, addedAt: Date.now() }],
+      );
+      setRequests((prev) => prev.filter((r) => r.username !== peer));
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: "send",
+            to: peer,
+            envelope: encodeEnvelope({ from: session.username, kind: "accept", text: "" }),
+            id: newId(),
+          }),
+        );
+      }
+    }
   }
 
   /**
@@ -1967,7 +2074,26 @@ export default function HomePage() {
     return true;
   });
 
-  const activeBuddies = buddies.filter((b) => dmChats.some((c) => c.peerUsername === b.username));
+  // Active (v1.4.35) = people I am actively connecting with:
+  // accepted buddies I have a chat with, plus friend requests
+  // I sent that are still waiting — the same list the phone
+  // shows, so an accepted buddy stays visible here instead
+  // of vanishing from the filter.
+  const activeBuddies: { username: string; displayName?: string; pending?: boolean }[] = [
+    ...buddies
+      .filter((b) => dmChats.some((c) => c.peerUsername === b.username))
+      .map((b) => ({ username: b.username, displayName: b.displayName ?? undefined })),
+    ...dmChats
+      .filter(
+        (c) =>
+          c.kind === "dm" &&
+          c.peerUsername &&
+          c.peerUsername !== session?.username &&
+          !buddies.some((b) => b.username === c.peerUsername) &&
+          getChatMessages(c.id).some((m) => m.mine && m.kind === "request"),
+      )
+      .map((c) => ({ username: c.peerUsername!, displayName: undefined, pending: true })),
+  ];
   const buddyQuery = buddySearch.trim().toLowerCase();
   const visibleRequests = buddyQuery
     ? requests.filter((r) => r.username.toLowerCase().includes(buddyQuery))
@@ -2364,14 +2490,14 @@ export default function HomePage() {
                     <EmptyState
                       icon={<Users size={28} />}
                       title={buddyQuery ? "No matches" : "No active buddies"}
-                      text={buddyQuery ? undefined : "Buddies you have chatted with appear here."}
+                      text={buddyQuery ? undefined : "Buddies you chat with and requests you sent appear here."}
                     />
                   ) : (
                     visibleActiveBuddies.map((b) => (
                       <ChatRow
                         key={b.username}
                         title={b.displayName ?? b.username}
-                        preview="Buddy"
+                        preview={b.pending ? "Request sent — waiting" : "Buddy"}
                         username={b.username}
                         displayName={b.displayName}
                         onClick={() => openDm(b.username)}

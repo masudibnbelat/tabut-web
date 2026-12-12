@@ -1,4 +1,4 @@
-// Landing page (v1.4.34) — two cards, one screen.
+// Landing page (v1.4.35) — two cards, one screen.
 // Left: Download Tabut (icon, APK choice, download button).
 // Right: QR link code on top, login form below it.
 // Mobile stacks download first, QR + login second.
@@ -151,7 +151,7 @@ export default function LandingPage() {
             setHealthError(true);
             setHealthWaking(false);
           }
-          // Retry every 3s while waking (v1.4.34) so the
+          // Retry every 3s while waking (v1.4.35) so the
           // footer flips to online within seconds of the
           // server answering, not up to 15s later.
           await wait(3000);
@@ -223,7 +223,7 @@ export default function LandingPage() {
           }
           if (!alive) return;
           // The link code came from the server, so it is awake
-          // (v1.4.34): say so in the footer at once instead of
+          // (v1.4.35): say so in the footer at once instead of
           // leaving "Waking server…" under a working QR while
           // the health loop catches up. The next health answer
           // fills in the version.
@@ -596,18 +596,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online
-            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.34
+            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.35
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.34
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.35
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.34
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.35
           </span>
         ) : (
-          <span>Tabut Web v1.4.34</span>
+          <span>Tabut Web v1.4.35</span>
         )}
       </footer>
     </div>

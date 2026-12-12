@@ -25,7 +25,7 @@ second device: same chats, same encryption, no password typed twice.
 | **Media** | Photos, videos, voice notes, documents, stickers — auto-downloaded and ready to open, drag & drop files straight into a chat. |
 | **Stories** | View and post stories, with view counts. |
 | **Share** | Screen/camera share links (blind-auth: the password never reaches the server) and join-with-link. |
-| **Devices** | Linked-devices list with approve/unlink; a browser that signs in with username + password is approved automatically (v1.4.34). |
+| **Devices** | Linked-devices list with approve/unlink; a browser that signs in with username + password is approved automatically (v1.4.35). |
 | **Download card** | The landing page always offers the latest Android release and picks the right APK for the visitor's phone — **New phone / Old phone / All phones**, with a **Recommended** tag on the auto-picked one. |
 
 ## Encryption — the honest summary
@@ -142,7 +142,7 @@ visitor must understand (technical names only in small captions).
 
 | Piece | Version |
 |---|---|
-| Tabut Web | **v1.4.34** |
+| Tabut Web | **v1.4.35** |
 | Tabut server | 1.5.7 (real-IP rate limits, 10-minute link codes) |
 | Phone app | v3.14.4 (GitHub release v3.8.3) |
 
