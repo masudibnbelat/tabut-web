@@ -81,7 +81,7 @@ export interface StoryItem {
 }
 
 export type ChatKind = "dm" | "group" | "note";
-export type MsgStatus = "sent" | "delivered" | "read";
+export type MsgStatus = "pending" | "sent" | "delivered" | "read";
 
 export interface MediaInfo {
   mediaId: string;

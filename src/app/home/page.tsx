@@ -364,6 +364,10 @@ export default function HomePage() {
   // before React flushes the local append, and the echo
   // handler must still know the local copy is authoritative.
   const ownSentIdsRef = useRef<Set<string>>(new Set());
+  // Text sends run one at a time behind the optimistic bubble
+  // (v1.4.37): rapid messages keep their order and never race
+  // the ratchet, while the composer stays free.
+  const sendQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const touchChat = useCallback((meta: ChatMeta, lastMessage?: string) => {
     setDmChats((prev) => {
@@ -1130,21 +1134,10 @@ export default function HomePage() {
         return;
       }
       const members = groups.find((g) => g.group_id === groupId)?.members ?? [];
-      const { cipher, blockedBy } = await client.encryptGroup(members, text, { self: true });
-      if (!cipher) {
-        setComposer(text);
-        setSendError(
-          blockedBy
-            ? `Could not encrypt for @${blockedBy} — ask them to open Tabut once, then try again. Message not sent.`
-            : "This message could not be encrypted for every group member, so it was not sent.",
-        );
-        return;
-      }
-      // Append the local copy BEFORE sending (v1.4.20): the
-      // server echo of my own message can arrive before the
-      // REST call resolves, and appending only in .then()
-      // produced a duplicate placeholder bubble beside the
-      // real one. The echo dedups against this copy.
+      // The bubble lands at once (v1.4.37, like the phone):
+      // encrypting for every member happens behind it, with a
+      // clock tick until the frame is on its way. The local
+      // copy is also what the server echo dedups against.
       ownSentIdsRef.current.add(id);
       appendMessage({
         id,
@@ -1155,15 +1148,33 @@ export default function HomePage() {
         kind: "group",
         ts: Date.now(),
         mine: true,
-        status: "sent",
+        status: "pending",
         e2ee: true,
       });
-      sendGroupMessage(session.token, groupId, cipher, undefined, id).catch((e) => {
-        removeMessage(activeChat.id, id);
-        setComposer(text);
-        setSendError(e instanceof ApiError ? e.message : "Could not send the message.");
-        if (e instanceof ApiError && e.status === 401) handleExpired();
-      });
+      const chatId = activeChat.id;
+      const runGroup = async () => {
+        const { cipher, blockedBy } = await client.encryptGroup(members, text, { self: true });
+        if (!cipher) {
+          removeMessage(chatId, id);
+          setComposer(text);
+          setSendError(
+            blockedBy
+              ? `Could not encrypt for @${blockedBy} — ask them to open Tabut once, then try again. Message not sent.`
+              : "This message could not be encrypted for every group member, so it was not sent.",
+          );
+          return;
+        }
+        try {
+          await sendGroupMessage(session.token, groupId, cipher, undefined, id);
+          updateMessageText(chatId, id, { status: "sent" });
+        } catch (e) {
+          removeMessage(chatId, id);
+          setComposer(text);
+          setSendError(e instanceof ApiError ? e.message : "Could not send the message.");
+          if (e instanceof ApiError && e.status === 401) handleExpired();
+        }
+      };
+      sendQueueRef.current = sendQueueRef.current.then(runGroup, runGroup);
       return;
     }
 
@@ -1182,14 +1193,12 @@ export default function HomePage() {
       setSendError("Not connected — the message was not sent. Wait for the connection and try again.");
       return;
     }
-    const outcome = await sendDm(peer, kind, text, id, ws);
-    if (outcome === "failed") {
-      setComposer(text);
-      setSendError(
-        `Could not encrypt for @${peer} — their device keys are unavailable right now. Nothing was sent. Try again in a moment.`,
-      );
-      return;
-    }
+    // The bubble lands at once (v1.4.37, like the phone).
+    // Before this it waited for the whole send — device-list
+    // fetches, per-device encrypt, sync copies — so every
+    // message appeared seconds late. A clock tick shows
+    // until the frame is on its way; sends queue in order.
+    ownSentIdsRef.current.add(id);
     appendMessage({
       id,
       chatId: activeChat.id,
@@ -1199,10 +1208,23 @@ export default function HomePage() {
       kind,
       ts: Date.now(),
       mine: true,
-      status: "sent",
-      e2ee: outcome === "e2ee",
+      status: "pending",
     });
     touchChat(activeChat, text);
+    const chatId = activeChat.id;
+    const runDm = async () => {
+      const outcome = await sendDm(peer, kind, text, id, ws);
+      if (outcome === "failed") {
+        removeMessage(chatId, id);
+        setComposer(text);
+        setSendError(
+          `Could not encrypt for @${peer} — their device keys are unavailable right now. Nothing was sent. Try again in a moment.`,
+        );
+        return;
+      }
+      updateMessageText(chatId, id, { status: "sent", e2ee: outcome === "e2ee" });
+    };
+    sendQueueRef.current = sendQueueRef.current.then(runDm, runDm);
     if (replyAccepts) {
       setBuddies((prev) =>
         prev.some((b) => b.username === peer)
@@ -2074,15 +2096,11 @@ export default function HomePage() {
     return true;
   });
 
-  // Active (v1.4.35) = people I am actively connecting with:
-  // accepted buddies I have a chat with, plus friend requests
-  // I sent that are still waiting — the same list the phone
-  // shows, so an accepted buddy stays visible here instead
-  // of vanishing from the filter.
+  // Active = friend requests I sent that are still waiting
+  // for an answer — the same list the phone shows.
+  // Accepted buddies live under Buddies, not here
+  // (v1.4.36 reverts the v1.4.35 change that listed them).
   const activeBuddies: { username: string; displayName?: string; pending?: boolean }[] = [
-    ...buddies
-      .filter((b) => dmChats.some((c) => c.peerUsername === b.username))
-      .map((b) => ({ username: b.username, displayName: b.displayName ?? undefined })),
     ...dmChats
       .filter(
         (c) =>
@@ -2489,15 +2507,15 @@ export default function HomePage() {
                   {visibleActiveBuddies.length === 0 ? (
                     <EmptyState
                       icon={<Users size={28} />}
-                      title={buddyQuery ? "No matches" : "No active buddies"}
-                      text={buddyQuery ? undefined : "Buddies you chat with and requests you sent appear here."}
+                      title={buddyQuery ? "No matches" : "Nothing waiting"}
+                      text={buddyQuery ? undefined : "Requests you sent that are still waiting appear here."}
                     />
                   ) : (
                     visibleActiveBuddies.map((b) => (
                       <ChatRow
                         key={b.username}
                         title={b.displayName ?? b.username}
-                        preview={b.pending ? "Request sent — waiting" : "Buddy"}
+                        preview="Request sent — waiting"
                         username={b.username}
                         displayName={b.displayName}
                         onClick={() => openDm(b.username)}

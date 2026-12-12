@@ -11,7 +11,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Ban, Check, CheckCheck, Download, Eye, File, Forward, Loader2, Lock, Pause, Play, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { Ban, Clock, Download, Eye, File, Forward, Loader2, Lock, Pause, Play, RotateCcw, Search, Trash2, User, X } from "lucide-react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import {
   downloadMedia,
@@ -182,11 +182,48 @@ export function Avatar({
 
 // ----------------------------------------------------------------- Ticks ---
 /** Tabut ticks — same rule as the phone app: 1 = sent, 2 = delivered, 2 blue = read. */
+/** One circled tick, the phone's delivery mark (v1.4.37):
+ *  outline = sent/received, filled disc = seen. */
+function CircledTick({ filled = false, className = "" }: { filled?: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" className={className} aria-hidden="true">
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        fill={filled ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path
+        d="M8 12.6l2.6 2.6L16.2 9.4"
+        fill="none"
+        stroke={filled ? "var(--bubble-mine)" : "currentColor"}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Delivery ticks exactly as the phone draws them: clock =
+ *  sending, one circled tick = sent, two overlapping outline
+ *  circles = received, two filled discs = seen. */
 export function Ticks({ status }: { status?: MsgStatus }) {
   if (!status) return null;
-  if (status === "sent") return <Check size={16} aria-label="Sent" />;
-  if (status === "delivered") return <CheckCheck size={16} aria-label="Delivered" />;
-  return <CheckCheck size={16} className="text-brandsoft" aria-label="Read" />;
+  if (status === "pending")
+    return <Clock size={13} className="opacity-85" aria-label="Sending" />;
+  if (status === "sent") return <CircledTick className="shrink-0" />;
+  const filled = status === "read";
+  return (
+    <span className="relative inline-block h-[13px] w-[20px] shrink-0" aria-label={filled ? "Seen" : "Received"}>
+      <CircledTick filled={filled} className={`absolute left-0 top-0 ${filled ? "opacity-55" : ""}`} />
+      <span className="absolute right-0 top-0 rounded-full bg-bubblemine">
+        <CircledTick filled={filled} className="block" />
+      </span>
+    </span>
+  );
 }
 
 // -------------------------------------------------------------- ChatRow ---
@@ -668,9 +705,13 @@ export function MessageBubble({
         ) : (
           <span className="whitespace-pre-wrap">{msg.text}</span>
         )}
-        <span className="mt-2 ml-2.5 inline-flex items-center gap-1 align-bottom text-[11px] opacity-80">
-          {msg.edited && !msg.deleted && <span>edited</span>}
-          {new Date(msg.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        {/* Meta row under the text, right-aligned — the
+            phone's bubble style (v1.4.37): tiny lock when
+            end-to-end encrypted, 24-hour time, circled ticks. */}
+        <span className="mt-[2px] flex items-center justify-end gap-[3px] text-[11px] leading-none opacity-75">
+          {msg.edited && !msg.deleted && <span className="text-[10px] opacity-85">edited</span>}
+          {msg.e2ee && !msg.deleted && <Lock size={10} aria-label="End-to-end encrypted" />}
+          {new Date(msg.ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}
           {msg.mine && <Ticks status={msg.status} />}
         </span>
         {reactionEmojis.length > 0 && !msg.deleted && (
