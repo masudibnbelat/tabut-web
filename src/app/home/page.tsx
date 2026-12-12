@@ -28,6 +28,7 @@ import {
   Square,
   Sun,
   Trash2,
+  UserPlus,
   Users,
   Video,
   X,
@@ -178,6 +179,8 @@ export default function HomePage() {
   // v1.1.0 — this browser as a second device (server 1.5.0, E2EE).
   const e2eeRef = useRef<E2eeClient | null>(null);
   const [deviceState, setDeviceState] = useState<LinkState>({ status: "none", deviceId: null });
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestSentTo, setRequestSentTo] = useState<Set<string>>(new Set());
   const [linkAttempt, setLinkAttempt] = useState(0);
   const [peerE2ee, setPeerE2ee] = useState<Record<string, boolean>>({});
   // ws frame id -> local message id (per-device sends and sync copies
@@ -369,6 +372,10 @@ export default function HomePage() {
   const activePeer = activeChat?.kind === "dm" ? activeChat.peerUsername ?? "" : "";
   const isBuddy = activePeer !== "" && buddies.some((b) => b.username === activePeer);
   const incomingRequest = activePeer !== "" ? requests.find((r) => r.username === activePeer) : undefined;
+  const requestSent =
+    activePeer !== "" &&
+    (requestSentTo.has(activePeer) ||
+      activeMessages.some((m) => m.mine && m.kind === "request"));
 
   useEffect(() => {
     activeChatIdRef.current = activeChatId;
@@ -1838,6 +1845,48 @@ export default function HomePage() {
     openDm(username);
   }
 
+  // Explicit Send friend request button (v1.4.34), like the
+  // phone profile's Buddy request button: searching someone
+  // and opening their chat showed only a note that the first
+  // message becomes a request — no button to tap. This sends
+  // the same kind:"request" envelope a first message would.
+  async function sendFriendRequest() {
+    if (!session || !activeChat || activeChat.kind !== "dm" || isBuddy || requestBusy) return;
+    const peer = activeChat.peerUsername ?? "";
+    if (!peer) return;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      setSendError("Not connected — the request was not sent. Wait for the connection and try again.");
+      return;
+    }
+    setRequestBusy(true);
+    setSendError("");
+    const text = "Hi! I'd like to be your buddy on Tabut.";
+    const id = newId();
+    const outcome = await sendDm(peer, "request", text, id, ws);
+    setRequestBusy(false);
+    if (outcome === "failed") {
+      setSendError(
+        `Could not encrypt for @${peer} — their device keys are unavailable right now. Nothing was sent. Try again in a moment.`,
+      );
+      return;
+    }
+    appendMessage({
+      id,
+      chatId: activeChat.id,
+      chatKind: "dm",
+      from: session.username,
+      text,
+      kind: "request",
+      ts: Date.now(),
+      mine: true,
+      status: "sent",
+      e2ee: outcome === "e2ee",
+    });
+    touchChat(activeChat, text);
+    setRequestSentTo((prev) => new Set(prev).add(peer));
+  }
+
   function declineRequest(username: string) {
     // No 'decline' envelope exists on the phone — declining is local-only.
     setRequests((prev) => prev.filter((r) => r.username !== username));
@@ -2558,9 +2607,24 @@ export default function HomePage() {
 
             <div className="flex-1 overflow-y-auto px-[7%] py-5">
               {activeChat.kind === "dm" && !isBuddy && !incomingRequest && (
-                <p className="mx-auto mb-3 max-w-[420px] rounded-full bg-card px-4 py-2 text-center text-[13px] text-muted">
-                  Your first message becomes a friend request.
-                </p>
+                <div className="mx-auto mb-3 flex max-w-[420px] flex-col items-center gap-2.5 rounded-[20px] bg-card px-4 py-3.5 text-center">
+                  <p className="text-[13px] leading-relaxed text-muted">
+                    {requestSent
+                      ? `Request sent — waiting for @${activePeer} to accept.`
+                      : `You are not buddies with @${activePeer} yet.`}
+                  </p>
+                  {!requestSent && (
+                    <button
+                      type="button"
+                      disabled={requestBusy}
+                      onClick={() => void sendFriendRequest()}
+                      className="flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-caption font-bold text-white disabled:opacity-60"
+                    >
+                      <UserPlus size={15} />
+                      {requestBusy ? "Sending…" : "Send friend request"}
+                    </button>
+                  )}
+                </div>
               )}
               <AnimatePresence initial={false}>
                 {activeMessages.map((m) => (
@@ -2691,6 +2755,9 @@ export default function HomePage() {
             onFocusComposer={() => composerRef.current?.focus()}
             onClearChat={() => setClearConfirm(true)}
             onRemoveBuddy={removeBuddy}
+            requestSent={requestSent}
+            requestBusy={requestBusy}
+            onSendRequest={() => void sendFriendRequest()}
             onGroupLeft={(gid) => {
               setGroups((prev) => prev.filter((g) => g.group_id !== gid));
               setActiveChatId(null);

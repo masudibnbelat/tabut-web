@@ -15,6 +15,7 @@ import {
   Pin,
   QrCode,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -51,6 +52,9 @@ export function InfoPanel({
   onFocusComposer,
   onClearChat,
   onRemoveBuddy,
+  requestSent,
+  requestBusy,
+  onSendRequest,
   onGroupLeft,
   onGroupRenamed,
 }: {
@@ -61,6 +65,9 @@ export function InfoPanel({
   onFocusComposer: () => void;
   onClearChat: () => void;
   onRemoveBuddy: (username: string) => void;
+  requestSent: boolean;
+  requestBusy: boolean;
+  onSendRequest: () => void;
   onGroupLeft: (groupId: string) => void;
   onGroupRenamed: (groupId: string, name: string) => void;
 }) {
@@ -213,6 +220,22 @@ export function InfoPanel({
                   label={muted ? "Unmute" : "Mute"}
                   onClick={() => toggleMute(!muted)}
                 />
+              </div>
+            )}
+            {!isGroup && !isBuddy && (
+              <div className="mt-4">
+                <PrimaryButton
+                  onClick={onSendRequest}
+                  disabled={requestSent || requestBusy}
+                  className="w-full"
+                >
+                  <UserPlus size={16} />
+                  {requestSent
+                    ? "Request sent"
+                    : requestBusy
+                      ? "Sending…"
+                      : "Send friend request"}
+                </PrimaryButton>
               </div>
             )}
             {!isGroup && isBuddy && (
