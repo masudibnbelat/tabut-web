@@ -11,7 +11,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Ban, Check, Clock, Copy, Download, ExternalLink, Eye, File, Forward, Loader2, Lock, MonitorUp, Pause, Play, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { Archive, Ban, Check, Clock, Code, Copy, Download, ExternalLink, Eye, File, FileSpreadsheet, FileText, Film, Forward, Image as ImageIcon, Loader2, Lock, MonitorUp, Music, Pause, Play, Presentation, RotateCcw, Search, Smartphone, Trash2, User, X } from "lucide-react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import {
   downloadMedia,
@@ -573,14 +573,33 @@ export function MediaView({
     );
   }
   if (isDocument) {
+    // The icon matches the file itself (v1.4.42): an APK
+    // wears a phone, a PDF a document, and so on — on a
+    // white disc so it reads on both bubble colours.
+    const ext = (media.fileName || "").split(".").pop()?.toLowerCase() ?? "";
+    const fileIcon =
+      ext === "apk" ? { Icon: Smartphone, color: "#3ddc84" }
+      : ext === "pdf" ? { Icon: FileText, color: "#e53935" }
+      : ["zip", "rar", "7z", "tar", "gz"].includes(ext) ? { Icon: Archive, color: "#f59e0b" }
+      : ["doc", "docx", "txt", "md", "rtf"].includes(ext) ? { Icon: FileText, color: "#2563eb" }
+      : ["xls", "xlsx", "csv"].includes(ext) ? { Icon: FileSpreadsheet, color: "#16a34a" }
+      : ["ppt", "pptx"].includes(ext) ? { Icon: Presentation, color: "#ea580c" }
+      : ["mp3", "wav", "ogg", "m4a", "flac"].includes(ext) ? { Icon: Music, color: "#9333ea" }
+      : ["mp4", "mkv", "webm", "mov"].includes(ext) ? { Icon: Film, color: "#db2777" }
+      : ["jpg", "jpeg", "png", "gif", "webp"].includes(ext) ? { Icon: ImageIcon, color: "#0891b2" }
+      : ["js", "ts", "kt", "py", "rs", "json", "html", "css"].includes(ext) ? { Icon: Code, color: "#475569" }
+      : { Icon: File, color: "#64748b" };
+    const { Icon, color } = fileIcon;
     return (
       <a href={url} download={media.fileName || "document"} className="flex items-center gap-2.5 py-1">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-brand/15 text-brand">
-          <Download size={18} />
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
+          <Icon size={22} color={color} />
         </span>
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-semibold">{media.fileName || "Document"}</span>
-          <span className="block text-[12px] opacity-75">Tap to save</span>
+          <span className="block text-[12px] opacity-75">
+            {ext ? `${ext.toUpperCase()} · ` : ""}Tap to save
+          </span>
         </span>
       </a>
     );
