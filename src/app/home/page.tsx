@@ -1100,9 +1100,11 @@ export default function HomePage() {
   }, [session, activePeer]);
 
   // Presence for the chat list dots (v1.4.39).
-  const dmPeersKey = dmChats
-    .filter((c) => c.kind === "dm" && c.peerUsername)
-    .map((c) => c.peerUsername as string)
+  const dmPeersKey = [
+    ...dmChats.filter((c) => c.kind === "dm" && c.peerUsername).map((c) => c.peerUsername as string),
+    ...buddies.map((b) => b.username),
+  ]
+    .filter((v, i, a) => a.indexOf(v) === i)
     .sort()
     .join(",");
   useEffect(() => {
@@ -2125,22 +2127,21 @@ export default function HomePage() {
     return true;
   });
 
-  // Active = friend requests I sent that are still waiting
-  // for an answer — the same list the phone shows.
-  // Accepted buddies live under Buddies, not here
-  // (v1.4.36 reverts the v1.4.35 change that listed them).
-  const activeBuddies: { username: string; displayName?: string; pending?: boolean }[] = [
-    ...dmChats
-      .filter(
-        (c) =>
-          c.kind === "dm" &&
-          c.peerUsername &&
-          c.peerUsername !== session?.username &&
-          !buddies.some((b) => b.username === c.peerUsername) &&
-          getChatMessages(c.id).some((m) => m.mine && m.kind === "request"),
-      )
-      .map((c) => ({ username: c.peerUsername!, displayName: undefined, pending: true })),
-  ];
+  // Active = buddies online right now (v1.4.40, same as the
+  // phone): "active" means active — a buddy who is not online
+  // does not belong here. Requests I sent that are still
+  // waiting live under Request with a Waiting label.
+  const activeBuddies = buddies.filter((b) => presenceMap[b.username] === true);
+  const waitingRequests: { username: string }[] = dmChats
+    .filter(
+      (c) =>
+        c.kind === "dm" &&
+        c.peerUsername &&
+        c.peerUsername !== session?.username &&
+        !buddies.some((b) => b.username === c.peerUsername) &&
+        getChatMessages(c.id).some((m) => m.mine && m.kind === "request"),
+    )
+    .map((c) => ({ username: c.peerUsername! }));
   const buddyQuery = buddySearch.trim().toLowerCase();
   const visibleRequests = buddyQuery
     ? requests.filter((r) => r.username.toLowerCase().includes(buddyQuery))
@@ -2493,14 +2494,24 @@ export default function HomePage() {
             <>
               {buddySub === "request" && (
                 <>
-                  {visibleRequests.length === 0 ? (
+                  {visibleRequests.length === 0 && waitingRequests.length === 0 ? (
                     <EmptyState
                       icon={<Users size={28} />}
                       title={buddyQuery ? "No matches" : "No requests"}
                       text={buddyQuery ? undefined : "Friend requests people send you appear here."}
                     />
                   ) : (
-                    visibleRequests.map((r) => (
+                    <>
+                    {waitingRequests.map((w) => (
+                      <ChatRow
+                        key={`waiting-${w.username}`}
+                        title={w.username}
+                        preview="Request sent — waiting"
+                        username={w.username}
+                        onClick={() => openDm(w.username)}
+                      />
+                    ))}
+                    {visibleRequests.map((r) => (
                       <div key={r.username} className="px-[5%] py-2">
                         <div className="flex items-center gap-3 rounded-[16px] bg-card p-3">
                           <Avatar username={r.username} size={48} />
@@ -2528,7 +2539,8 @@ export default function HomePage() {
                           </span>
                         </div>
                       </div>
-                    ))
+                    ))}
+                    </>
                   )}
                 </>
               )}
@@ -2537,17 +2549,18 @@ export default function HomePage() {
                   {visibleActiveBuddies.length === 0 ? (
                     <EmptyState
                       icon={<Users size={28} />}
-                      title={buddyQuery ? "No matches" : "Nothing waiting"}
-                      text={buddyQuery ? undefined : "Requests you sent that are still waiting appear here."}
+                      title={buddyQuery ? "No matches" : "No one active"}
+                      text={buddyQuery ? undefined : "Buddies who are online right now appear here."}
                     />
                   ) : (
                     visibleActiveBuddies.map((b) => (
                       <ChatRow
                         key={b.username}
                         title={b.displayName ?? b.username}
-                        preview="Request sent — waiting"
+                        preview="Active now"
                         username={b.username}
                         displayName={b.displayName}
+                        online
                         onClick={() => openDm(b.username)}
                       />
                     ))
@@ -2574,6 +2587,7 @@ export default function HomePage() {
                         preview={`@${b.username}`}
                         username={b.username}
                         displayName={b.displayName}
+                        online={presenceMap[b.username] ?? null}
                         onClick={() => openDm(b.username)}
                       />
                     ))
