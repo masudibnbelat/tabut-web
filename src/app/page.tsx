@@ -47,6 +47,7 @@ import {
   type LatestRelease,
 } from "@/lib/github";
 import { PrimaryButton, Spinner } from "@/components/ui";
+import { InstallAppButton } from "@/components/Pwa";
 import { detectPhoneAbi, type PhonePick } from "@/lib/device";
 
 const ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "universal"];
@@ -395,6 +396,7 @@ export default function LandingPage() {
         </span>
         <span className="text-body font-bold">Tabut Web</span>
         <span className="flex-1" />
+        <InstallAppButton />
         <button
           type="button"
           onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
@@ -596,18 +598,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online
-            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.45
+            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.46
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.45
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.46
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.45
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.46
           </span>
         ) : (
-          <span>Tabut Web v1.4.45</span>
+          <span>Tabut Web v1.4.46</span>
         )}
       </footer>
     </div>

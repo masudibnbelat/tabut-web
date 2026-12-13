@@ -107,6 +107,7 @@ import { SharePanel } from "@/components/SharePanel";
 import { useShareHost } from "@/lib/share";
 import { NewChatSheet, NewGroupSheet, PlusMenu } from "@/components/Sheets";
 import { DevicesSheet } from "@/components/DevicesSheet";
+import { InstallAppMenuItem } from "@/components/Pwa";
 import { BlackHoleSheet, ShareSheet } from "@/components/ShareSheet";
 
 type Tab = "chats" | "buddies" | "story" | "share" | "settings";
@@ -2319,6 +2320,7 @@ export default function HomePage() {
                 <MonitorSmartphone size={20} className="shrink-0 text-muted" />
                 Linked devices
               </button>
+              <InstallAppMenuItem onDone={() => setUserMenuOpen(false)} />
               <button
                 type="button"
                 role="menuitem"
