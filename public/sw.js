@@ -1,10 +1,10 @@
-/* Tabut Web service worker (v1.4.48) — deliberately conservative.
+/* Tabut Web service worker (v1.4.49) — deliberately conservative.
    It exists so Chrome/Edge can install Tabut as an app and so a
    dropped connection shows a friendly offline page. It NEVER
    caches API, auth or WebSocket traffic: only same-origin GET
    requests are handled, navigations are network-first, and only
    immutable static assets (/_next/static/, icons) are cache-first. */
-const CACHE = "tabut-web-v1.4.48";
+const CACHE = "tabut-web-v1.4.49";
 const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {

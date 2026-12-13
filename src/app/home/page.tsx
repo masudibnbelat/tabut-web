@@ -2371,7 +2371,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex h-dvh flex-col bg-bg text-ink md:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-ink md:flex-row">
       {/* ============ Sidebar ============ */}
       <aside
         className={`h-full w-full flex-col overflow-hidden border-r border-line bg-panel ${
@@ -2654,7 +2654,7 @@ export default function HomePage() {
 
       {/* ============ Main pane ============ */}
       <main
-        className={`relative min-w-0 flex-1 flex-col bg-chatbg ${
+        className={`relative min-h-0 min-w-0 flex-1 flex-col bg-chatbg ${
           mobileDetailOpen ? "flex" : "hidden md:flex"
         }`}
         onDragOver={(e) => {
@@ -2802,7 +2802,7 @@ export default function HomePage() {
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto px-[7%] py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-[7%] py-5">
               {activeChat.kind === "dm" && !isBuddy && !incomingRequest && (
                 <div className="mx-auto mb-3 flex max-w-[420px] flex-col items-center gap-2.5 rounded-[20px] bg-card px-4 py-3.5 text-center">
                   <p className="text-[13px] leading-relaxed text-muted">

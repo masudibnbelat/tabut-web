@@ -156,7 +156,7 @@ export function StoriesPanel({
   const others = stories.filter((s) => s.author_username !== session.username);
 
   return (
-    <div className="flex-1 overflow-y-auto px-[5%] pt-4 pb-8">
+    <div className="min-h-0 flex-1 overflow-y-auto px-[5%] pt-4 pb-8">
       {/* Add to story */}
       <div className="rounded-[20px] bg-card p-4">
         <div className="flex items-center gap-2.5">

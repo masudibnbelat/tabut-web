@@ -157,7 +157,7 @@ export function SettingsView({
   }
 
   return (
-    <div className="settings-view flex-1 overflow-y-auto bg-bg pb-8">
+    <div className="settings-view min-h-0 flex-1 overflow-y-auto bg-bg pb-8">
       {/* Profile (mobile only — desktop drops this section) */}
       {!hideProfile && (
         <div id="settings-profile" className="flex items-center gap-4 px-[5%] pt-6 pb-2">
