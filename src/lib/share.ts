@@ -95,6 +95,27 @@ const TIERS: Tier[] = [
   { intervalMs: 110, quality: 0.68, maxWidth: 1280 },
 ];
 
+// Voice was too quiet in headphones both ways (v1.4.44):
+// boost what we play and what we send. Speaker off is
+// still gain 0; mic samples clamp at conversion, so the
+// send boost cannot overflow the PCM16 wire format.
+const SPEAKER_GAIN = 1.6;
+const MIC_GAIN = 1.8;
+
+// Screen Wake Lock (v1.4.45): the display must not sleep
+// while a share is live. Minimal structural types — the
+// API is not in every TS DOM lib, and unsupported browsers
+// (or a denied request) simply no-op.
+interface WakeLockSentinelLike {
+  released: boolean;
+  release(): Promise<void>;
+  addEventListener(type: "release", listener: () => void): void;
+}
+
+interface WakeLockLike {
+  request(type: "screen"): Promise<WakeLockSentinelLike>;
+}
+
 export function useShareHost(token: string) {
   const [status, setStatus] = useState<ShareStatus>(IDLE);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -127,9 +148,47 @@ export function useShareHost(token: string) {
   const goodWindowsRef = useRef(0);
   const windowStartRef = useRef(0);
   const viewerFrameRef = useRef("");
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
+  const wakeLockRequestingRef = useRef(false);
 
   const patch = useCallback((p: Partial<ShareStatus>) => {
     setStatus((prev) => ({ ...prev, ...p }));
+  }, []);
+
+  // Keep the screen awake while the share is live. The
+  // browser auto-releases the lock when the tab is hidden,
+  // so visibilitychange re-acquires it on return (below).
+  // Every failure path is silent: no wake lock must never
+  // break the share itself.
+  const acquireWakeLock = useCallback(async () => {
+    if (!liveRef.current || wakeLockRequestingRef.current) return;
+    if (wakeLockRef.current && !wakeLockRef.current.released) return;
+    if (typeof document === "undefined" || document.visibilityState !== "visible") return;
+    const wakeLock = (navigator as Navigator & { wakeLock?: WakeLockLike }).wakeLock;
+    if (!wakeLock) return;
+    wakeLockRequestingRef.current = true;
+    try {
+      const sentinel = await wakeLock.request("screen");
+      if (!liveRef.current) {
+        // Share ended while the request was in flight.
+        void sentinel.release().catch(() => undefined);
+        return;
+      }
+      wakeLockRef.current = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLockRef.current === sentinel) wakeLockRef.current = null;
+      });
+    } catch {
+      // Unsupported / denied / low battery — share goes on.
+    } finally {
+      wakeLockRequestingRef.current = false;
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    const sentinel = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (sentinel && !sentinel.released) void sentinel.release().catch(() => undefined);
   }, []);
 
   const sendMediaState = useCallback(() => {
@@ -182,10 +241,10 @@ export function useShareHost(token: string) {
       playCtxRef.current = new AudioContext();
       playNextRef.current = 0;
       // One persistent gain for viewer voice: speaker toggle
-      // sets it 0/1, so muting is instant and already-queued
+      // sets it 0/boost, so muting is instant and already-queued
       // audio goes silent too.
       const gain = playCtxRef.current.createGain();
-      gain.gain.value = speakerOnRef.current ? 1 : 0;
+      gain.gain.value = speakerOnRef.current ? SPEAKER_GAIN : 0;
       gain.connect(playCtxRef.current.destination);
       playGainRef.current = gain;
     }
@@ -207,7 +266,7 @@ export function useShareHost(token: string) {
     const now = ctx.currentTime;
     // Cap backlog: after a stall, queued voice would play
     // seconds late forever. Drop back to live edge instead.
-    if (playNextRef.current > now + 0.35) playNextRef.current = now + 0.05;
+    if (playNextRef.current > now + 0.25) playNextRef.current = now + 0.05;
     if (playNextRef.current < now) playNextRef.current = now + 0.05;
     src.start(playNextRef.current);
     playNextRef.current += buffer.duration;
@@ -264,6 +323,7 @@ export function useShareHost(token: string) {
           reconnectDelayRef.current = 1000;
           patch({ phase: "live" });
           sendMediaState();
+          void acquireWakeLock();
           break;
         case "viewers":
           patch({
@@ -285,6 +345,14 @@ export function useShareHost(token: string) {
         case "peer-media": {
           const name = String(msg.username ?? "");
           viewerVideoRef.current = Boolean(msg.video);
+          if (!msg.video && viewerFrameRef.current) {
+            // Camera off: drop the last frame so the panel
+            // swaps back from big viewer to host preview
+            // instead of freezing on a stale picture.
+            URL.revokeObjectURL(viewerFrameRef.current);
+            viewerFrameRef.current = "";
+            setViewerFrame("");
+          }
           patch({
             viewerVideo: Boolean(msg.video),
             viewerMic: Boolean(msg.mic),
@@ -301,7 +369,7 @@ export function useShareHost(token: string) {
           break;
       }
     },
-    [patch, sendMediaState],
+    [patch, sendMediaState, acquireWakeLock],
   );
 
   const connectRelay = useCallback(() => {
@@ -401,7 +469,13 @@ export function useShareHost(token: string) {
       if (ctx.state === "suspended") void ctx.resume();
       audioCtxRef.current = ctx;
       const source = ctx.createMediaStreamSource(mic);
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      const micGain = ctx.createGain();
+      micGain.gain.value = MIC_GAIN;
+      // 2048 (was 4096): half the capture latency. The
+      // decimation below accumulates into `pending` and
+      // slices exact 640-sample chunks, so any input block
+      // size stays correct.
+      const processor = ctx.createScriptProcessor(2048, 1, 1);
       const ratio = ctx.sampleRate / 16000;
       let pending: number[] = [];
       processor.onaudioprocess = (e) => {
@@ -421,7 +495,12 @@ export function useShareHost(token: string) {
           void sendFrame(2, bytes);
         }
       };
-      source.connect(processor);
+      // Mic -> boost -> processor. The processor's output
+      // buffer is never written (silence), so connecting it
+      // to destination only keeps onaudioprocess firing —
+      // no feedback path.
+      source.connect(micGain);
+      micGain.connect(processor);
       processor.connect(ctx.destination);
     } catch {
       micOnRef.current = false;
@@ -432,6 +511,7 @@ export function useShareHost(token: string) {
   const stop = useCallback(async () => {
     const wasLive = liveRef.current;
     liveRef.current = false;
+    releaseWakeLock();
     if (captureTimerRef.current) clearTimeout(captureTimerRef.current);
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
     const ws = wsRef.current;
@@ -468,7 +548,7 @@ export function useShareHost(token: string) {
       );
     }
     setStatus({ ...IDLE, micOn: micOnRef.current, speakerOn: speakerOnRef.current });
-  }, [token]);
+  }, [token, releaseWakeLock]);
 
   const stopRef = useRef(stop);
   stopRef.current = stop;
@@ -502,6 +582,7 @@ export function useShareHost(token: string) {
       audioSeqRef.current = 0;
       tierRef.current = 1;
       liveRef.current = true;
+      void acquireWakeLock();
       streamRef.current = stream;
       setLocalStream(stream);
       patch({
@@ -525,12 +606,13 @@ export function useShareHost(token: string) {
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       liveRef.current = false;
+      releaseWakeLock();
       patch({
         phase: "error",
         error: e instanceof ApiError ? e.message : "Could not start the share. Try again.",
       });
     }
-  }, [token, patch, connectRelay, captureLoop, startMic]);
+  }, [token, patch, connectRelay, captureLoop, startMic, acquireWakeLock, releaseWakeLock]);
 
   const toggleMic = useCallback(() => {
     micOnRef.current = !micOnRef.current;
@@ -545,14 +627,22 @@ export function useShareHost(token: string) {
     // playback context here means viewer voice can actually
     // start (browsers block audio before a gesture).
     ensurePlayCtx();
-    if (playGainRef.current) playGainRef.current.gain.value = speakerOnRef.current ? 1 : 0;
+    if (playGainRef.current) playGainRef.current.gain.value = speakerOnRef.current ? SPEAKER_GAIN : 0;
   }, [patch, ensurePlayCtx]);
 
   useEffect(() => {
+    // The browser drops the wake lock when the tab is
+    // hidden; take it again when the user comes back to a
+    // still-live share.
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && liveRef.current) void acquireWakeLock();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       void stopRef.current();
     };
-  }, []);
+  }, [acquireWakeLock]);
 
   return { status, localStream, viewerFrame, start, stop, toggleMic, toggleSpeaker };
 }

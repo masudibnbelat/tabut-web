@@ -42,6 +42,10 @@ export function SharePanel({
 
   const live = status.phase === "live";
   const starting = status.phase === "starting";
+  // Viewer camera on: the viewer is the main picture, big.
+  // No self preview while they are on — the host screen
+  // preview returns when their camera goes off.
+  const showViewer = live && viewerFrame !== "";
 
   async function copyLink() {
     try {
@@ -93,11 +97,26 @@ export function SharePanel({
 
         {live && (
           <>
+            {showViewer ? (
+              <div className="relative mt-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={viewerFrame}
+                  alt="Viewer"
+                  className="aspect-video w-full rounded-[14px] bg-black object-contain"
+                />
+                <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2.5 py-1 text-micro font-bold text-white">
+                  {status.viewerName ? `@${status.viewerName}` : "Viewer"}
+                </span>
+              </div>
+            ) : null}
+            {/* Kept mounted (hidden) while the viewer is big so
+                the stream survives the swap back. */}
             <video
               ref={previewRef}
               muted
               playsInline
-              className="mt-3 aspect-video w-full rounded-[14px] bg-black object-contain"
+              className={`${showViewer ? "hidden" : "mt-3"} aspect-video w-full rounded-[14px] bg-black object-contain`}
             />
             <div className="mt-3 flex items-center gap-2">
               <input
@@ -116,19 +135,6 @@ export function SharePanel({
                 ? "Waiting for a viewer…"
                 : `${status.viewers} watching${status.appViewers ? ` · ${status.appViewers} in app` : ""}${status.webViewers ? ` · ${status.webViewers} in browser` : ""}`}
             </p>
-            {viewerFrame && (
-              <div className="mt-3">
-                <p className="pb-1.5 text-micro font-bold text-muted">
-                  {status.viewerName ? `@${status.viewerName}` : "Viewer"}
-                </p>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={viewerFrame}
-                  alt="Viewer"
-                  className="aspect-video w-full rounded-[14px] bg-black object-contain"
-                />
-              </div>
-            )}
             <div className="mt-3 flex gap-2">
               <GhostButton onClick={onToggleMic} className="h-11 flex-1 text-caption">
                 {status.micOn ? <Mic size={17} /> : <MicOff size={17} />}
