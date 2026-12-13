@@ -35,6 +35,7 @@ export function ShareSheet({
   onStartShare,
   onStopShare,
   onToggleMic,
+  onToggleSpeaker,
 }: {
   open: boolean;
   onClose: () => void;
@@ -45,6 +46,7 @@ export function ShareSheet({
   onStartShare: () => void;
   onStopShare: () => void;
   onToggleMic: () => void;
+  onToggleSpeaker: () => void;
 }) {
   const [sheetTab, setSheetTab] = useState<"share" | "join">("share");
 
@@ -120,6 +122,7 @@ export function ShareSheet({
           onStart={onStartShare}
           onStop={onStopShare}
           onToggleMic={onToggleMic}
+          onToggleSpeaker={onToggleSpeaker}
           hideWatch
         />
       )}

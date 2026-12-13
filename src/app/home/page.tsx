@@ -2614,6 +2614,7 @@ export default function HomePage() {
               onStart={() => void shareHost.start()}
               onStop={() => void shareHost.stop()}
               onToggleMic={shareHost.toggleMic}
+              onToggleSpeaker={shareHost.toggleSpeaker}
             />
           )}
 
@@ -2979,6 +2980,7 @@ export default function HomePage() {
         onStartShare={() => void shareHost.start()}
         onStopShare={() => void shareHost.stop()}
         onToggleMic={shareHost.toggleMic}
+        onToggleSpeaker={shareHost.toggleSpeaker}
       />
       <BlackHoleSheet
         open={blackHoleOpen}

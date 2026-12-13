@@ -31,6 +31,7 @@ export interface ShareStatus {
   viewerVideo: boolean;
   viewerMic: boolean;
   micOn: boolean;
+  speakerOn: boolean;
   error: string;
 }
 
@@ -44,6 +45,7 @@ const IDLE: ShareStatus = {
   viewerVideo: false,
   viewerMic: false,
   micOn: true,
+  speakerOn: true,
   error: "",
 };
 
@@ -88,9 +90,9 @@ interface Tier {
 
 // Same three quality tiers as the phone's RelayCaptureService.
 const TIERS: Tier[] = [
-  { intervalMs: 280, quality: 0.42, maxWidth: 800 },
-  { intervalMs: 200, quality: 0.55, maxWidth: 1050 },
-  { intervalMs: 150, quality: 0.68, maxWidth: 1280 },
+  { intervalMs: 240, quality: 0.42, maxWidth: 800 },
+  { intervalMs: 150, quality: 0.55, maxWidth: 1050 },
+  { intervalMs: 110, quality: 0.68, maxWidth: 1280 },
 ];
 
 export function useShareHost(token: string) {
@@ -109,6 +111,10 @@ export function useShareHost(token: string) {
   const streamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const micOnRef = useRef(true);
+  const speakerOnRef = useRef(true);
+  const playGainRef = useRef<GainNode | null>(null);
+  const encodingRef = useRef(false);
+  const viewerVideoRef = useRef(false);
   const captureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelayRef = useRef(1000);
@@ -158,7 +164,7 @@ export function useShareHost(token: string) {
       if (!ws || ws.readyState !== WebSocket.OPEN || !keyRef.current) return;
       if (kind === 1) {
         // Backpressure: drop video rather than queue stale frames.
-        if (ws.bufferedAmount > 512 * 1024) {
+        if (ws.bufferedAmount > 160 * 1024) {
           windowDroppedRef.current++;
           return;
         }
@@ -171,13 +177,24 @@ export function useShareHost(token: string) {
   );
 
   // ---- receiving viewer frames -------------------------------------------
-  const playPcm = useCallback((pcm: Uint8Array) => {
+  const ensurePlayCtx = useCallback(() => {
     if (!playCtxRef.current) {
       playCtxRef.current = new AudioContext();
       playNextRef.current = 0;
+      // One persistent gain for viewer voice: speaker toggle
+      // sets it 0/1, so muting is instant and already-queued
+      // audio goes silent too.
+      const gain = playCtxRef.current.createGain();
+      gain.gain.value = speakerOnRef.current ? 1 : 0;
+      gain.connect(playCtxRef.current.destination);
+      playGainRef.current = gain;
     }
-    const ctx = playCtxRef.current;
-    if (ctx.state === "suspended") void ctx.resume();
+    if (playCtxRef.current.state === "suspended") void playCtxRef.current.resume();
+    return playCtxRef.current;
+  }, []);
+
+  const playPcm = useCallback((pcm: Uint8Array) => {
+    const ctx = ensurePlayCtx();
     const samples = Math.floor(pcm.length / 2);
     if (samples === 0) return;
     const buffer = ctx.createBuffer(1, samples, 16000);
@@ -186,12 +203,15 @@ export function useShareHost(token: string) {
     for (let i = 0; i < samples; i++) data[i] = view.getInt16(i * 2, true) / 32768;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(ctx.destination);
+    src.connect(playGainRef.current ?? ctx.destination);
     const now = ctx.currentTime;
+    // Cap backlog: after a stall, queued voice would play
+    // seconds late forever. Drop back to live edge instead.
+    if (playNextRef.current > now + 0.35) playNextRef.current = now + 0.05;
     if (playNextRef.current < now) playNextRef.current = now + 0.05;
     src.start(playNextRef.current);
     playNextRef.current += buffer.duration;
-  }, []);
+  }, [ensurePlayCtx]);
 
   const onBinary = useCallback(
     async (buf: ArrayBuffer) => {
@@ -217,7 +237,10 @@ export function useShareHost(token: string) {
           if (viewerFrameRef.current) URL.revokeObjectURL(viewerFrameRef.current);
           viewerFrameRef.current = url;
           setViewerFrame(url);
-          patch({ viewerVideo: true });
+          if (!viewerVideoRef.current) {
+            viewerVideoRef.current = true;
+            patch({ viewerVideo: true });
+          }
         } else if (kind === 2) {
           playPcm(plain);
         }
@@ -253,6 +276,7 @@ export function useShareHost(token: string) {
           patch({ viewerName: String(msg.username ?? "") });
           break;
         case "peer-left":
+          viewerVideoRef.current = false;
           patch({ viewerName: "", viewerVideo: false, viewerMic: false });
           if (viewerFrameRef.current) URL.revokeObjectURL(viewerFrameRef.current);
           viewerFrameRef.current = "";
@@ -260,6 +284,7 @@ export function useShareHost(token: string) {
           break;
         case "peer-media": {
           const name = String(msg.username ?? "");
+          viewerVideoRef.current = Boolean(msg.video);
           patch({
             viewerVideo: Boolean(msg.video),
             viewerMic: Boolean(msg.mic),
@@ -310,16 +335,31 @@ export function useShareHost(token: string) {
       const tier = TIERS[tierRef.current];
       captureTimerRef.current = setTimeout(() => captureLoop(video, canvas), tier.intervalMs);
       if (video.readyState < 2 || video.videoWidth === 0) return;
+      // Skip while the previous frame is still encoding /
+      // encrypting: piling up stale frames is what makes the
+      // share feel laggy instead of smooth.
+      if (encodingRef.current) return;
       const scale = Math.min(1, tier.maxWidth / video.videoWidth);
-      canvas.width = Math.max(2, Math.round(video.videoWidth * scale));
-      canvas.height = Math.max(2, Math.round(video.videoHeight * scale));
+      const w = Math.max(2, Math.round(video.videoWidth * scale));
+      const h = Math.max(2, Math.round(video.videoHeight * scale));
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      encodingRef.current = true;
       canvas.toBlob(
         (blob) => {
-          if (!blob || !liveRef.current) return;
-          void blob.arrayBuffer().then((buf) => sendFrame(1, new Uint8Array(buf)));
+          if (!blob || !liveRef.current) {
+            encodingRef.current = false;
+            return;
+          }
+          void blob
+            .arrayBuffer()
+            .then((buf) => sendFrame(1, new Uint8Array(buf)))
+            .finally(() => {
+              encodingRef.current = false;
+            });
         },
         "image/jpeg",
         tier.quality,
@@ -413,6 +453,9 @@ export function useShareHost(token: string) {
     void playCtxRef.current?.close().catch(() => undefined);
     audioCtxRef.current = null;
     playCtxRef.current = null;
+    playGainRef.current = null;
+    encodingRef.current = false;
+    viewerVideoRef.current = false;
     if (viewerFrameRef.current) URL.revokeObjectURL(viewerFrameRef.current);
     viewerFrameRef.current = "";
     setViewerFrame("");
@@ -424,7 +467,7 @@ export function useShareHost(token: string) {
         () => undefined,
       );
     }
-    setStatus(IDLE);
+    setStatus({ ...IDLE, micOn: micOnRef.current, speakerOn: speakerOnRef.current });
   }, [token]);
 
   const stopRef = useRef(stop);
@@ -469,6 +512,7 @@ export function useShareHost(token: string) {
         webViewers: 0,
         viewerName: "",
         micOn: micOnRef.current,
+        speakerOn: speakerOnRef.current,
       });
       stream.getVideoTracks()[0]?.addEventListener("ended", () => void stopRef.current());
       connectRelay();
@@ -494,11 +538,21 @@ export function useShareHost(token: string) {
     sendMediaState();
   }, [patch, sendMediaState]);
 
+  const toggleSpeaker = useCallback(() => {
+    speakerOnRef.current = !speakerOnRef.current;
+    patch({ speakerOn: speakerOnRef.current });
+    // The click is a user gesture: creating/resuming the
+    // playback context here means viewer voice can actually
+    // start (browsers block audio before a gesture).
+    ensurePlayCtx();
+    if (playGainRef.current) playGainRef.current.gain.value = speakerOnRef.current ? 1 : 0;
+  }, [patch, ensurePlayCtx]);
+
   useEffect(() => {
     return () => {
       void stopRef.current();
     };
   }, []);
 
-  return { status, localStream, viewerFrame, start, stop, toggleMic };
+  return { status, localStream, viewerFrame, start, stop, toggleMic, toggleSpeaker };
 }

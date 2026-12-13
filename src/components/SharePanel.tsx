@@ -5,7 +5,7 @@
 // design. Viewers watch in the phone app or any browser.
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Eye, Mic, MicOff, MonitorUp, Square } from "lucide-react";
+import { Check, Copy, Eye, Mic, MicOff, MonitorUp, Square, Volume2, VolumeX } from "lucide-react";
 import { GhostButton, PrimaryButton, Spinner } from "@/components/ui";
 import type { ShareStatus } from "@/lib/share";
 
@@ -16,6 +16,7 @@ export function SharePanel({
   onStart,
   onStop,
   onToggleMic,
+  onToggleSpeaker,
   hideWatch = false,
 }: {
   status: ShareStatus;
@@ -24,6 +25,7 @@ export function SharePanel({
   onStart: () => void;
   onStop: () => void;
   onToggleMic: () => void;
+  onToggleSpeaker: () => void;
   /** Inside the share sheet the Join tab already covers watching. */
   hideWatch?: boolean;
 }) {
@@ -131,6 +133,10 @@ export function SharePanel({
               <GhostButton onClick={onToggleMic} className="h-11 flex-1 text-caption">
                 {status.micOn ? <Mic size={17} /> : <MicOff size={17} />}
                 {status.micOn ? "Mic on" : "Mic off"}
+              </GhostButton>
+              <GhostButton onClick={onToggleSpeaker} className="h-11 flex-1 text-caption">
+                {status.speakerOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                {status.speakerOn ? "Speaker on" : "Speaker off"}
               </GhostButton>
               <button
                 type="button"
