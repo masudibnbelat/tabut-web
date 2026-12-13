@@ -30,6 +30,8 @@ import {
   clearSession,
   deleteAccount,
   getCallToken,
+  normalizeRecoveryWords,
+  recoveryWordsError,
   recoveryWordsStatus,
   setRecoveryWords,
   type Profile,
@@ -88,11 +90,16 @@ export function SettingsView({
   }, [session.token]);
 
   async function saveWords() {
-    const w = words.trim();
-    if (!w || !wordsPassword) {
-      setWordsMsg("Enter your recovery words and your password.");
+    const validation = recoveryWordsError(words);
+    if (validation !== null) {
+      setWordsMsg(validation);
       return;
     }
+    if (!wordsPassword) {
+      setWordsMsg("Enter your password to save the words.");
+      return;
+    }
+    const w = normalizeRecoveryWords(words);
     setWordsBusy(true);
     setWordsMsg("");
     try {

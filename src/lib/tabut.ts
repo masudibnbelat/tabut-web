@@ -543,6 +543,23 @@ export async function uploadAvatar(token: string, file: File): Promise<void> {
   if (!res.ok) throw new ApiError(res.status, await parseError(res));
 }
 
+// Recovery words (v1.4.47): the phone's rule (Models.kt
+// recoveryWordsError) mirrored exactly — 1–3 words, 3–64
+// characters once normalised (trimmed, lowercased, runs of
+// whitespace collapsed to one space).
+export function normalizeRecoveryWords(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function recoveryWordsError(value: string): string | null {
+  const words = normalizeRecoveryWords(value);
+  if (!words) return "Choose 1–3 recovery words.";
+  if (words.split(" ").length > 3) return "Use at most 3 words.";
+  if (words.length < 3 || words.length > 64)
+    return "Recovery words must be 3–64 characters.";
+  return null;
+}
+
 export async function recoveryWordsStatus(token: string): Promise<boolean> {
   const r = await apiFetch<{ set: boolean }>("/recovery/words/status", { token });
   return r.set === true;

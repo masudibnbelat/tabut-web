@@ -32,6 +32,7 @@ import {
   linkStatus,
   loadSession,
   passwordError,
+  recoveryWordsStatus,
   saveSession,
   userExists,
   userForm,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/github";
 import { PrimaryButton, Spinner } from "@/components/ui";
 import { InstallAppButton } from "@/components/Pwa";
+import { RecoveryWordsForm } from "@/components/RecoveryWordsGate";
 import { detectPhoneAbi, type PhonePick } from "@/lib/device";
 
 const ABI_ORDER = ["arm64-v8a", "armeabi-v7a", "universal"];
@@ -90,6 +92,10 @@ export default function LandingPage() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [checking, setChecking] = useState(false);
+  // Recovery words step (v1.4.47): set after login/signup when
+  // the account has none; the form replaces QR + login until
+  // saved. Token of the just-signed-in account.
+  const [pendingRecoveryToken, setPendingRecoveryToken] = useState<string | null>(null);
   const [exists, setExists] = useState<boolean | null>(null);
 
   const [qrUrl, setQrUrl] = useState("");
@@ -176,6 +182,7 @@ export default function LandingPage() {
   // 60s): hammering /link/start every 4s once burned the
   // server's hourly link budget and kept the QR dead (v1.4.30).
   useEffect(() => {
+    if (pendingRecoveryToken) return; // recovery step owns the card
     if (loadSession()) {
       router.replace("/home");
       return;
@@ -280,7 +287,7 @@ export default function LandingPage() {
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [router, qrAttempt]);
+  }, [router, qrAttempt, pendingRecoveryToken]);
 
   const loadRelease = useCallback(async () => {
     setReleaseBusy(true);
@@ -374,6 +381,20 @@ export default function LandingPage() {
         user_id: res.user_id,
         expires_at: res.expires_at,
       });
+      // Recovery words (v1.4.47): new and existing accounts
+      // alike — if none are set, they are set here, before
+      // /home, with the password just typed. A failed status
+      // check must not trap the user: /home re-checks once,
+      // and the next login asks again.
+      try {
+        const wordsSet = await recoveryWordsStatus(res.token);
+        if (!wordsSet) {
+          setPendingRecoveryToken(res.token);
+          return;
+        }
+      } catch {
+        // fall through to /home
+      }
       router.push("/home");
     } catch (err) {
       setLoginError(
@@ -512,6 +533,16 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.05 }}
           >
+            {pendingRecoveryToken ? (
+              <div className="flex flex-1 flex-col justify-center">
+                <RecoveryWordsForm
+                  token={pendingRecoveryToken}
+                  knownPassword={password}
+                  onDone={() => router.push("/home")}
+                />
+              </div>
+            ) : (
+              <>
             <div className="hidden lg:flex lg:flex-col lg:items-center">
               <h2 className="text-center text-headline font-bold">Scan Now</h2>
               <div className="mt-3 flex aspect-square w-[min(300px,78vw,30vh)] items-center justify-center overflow-hidden rounded-[20px] bg-white p-2">
@@ -590,6 +621,8 @@ export default function LandingPage() {
               </PrimaryButton>
               </form>
             </div>
+              </>
+            )}
           </motion.section>
         </div>
       </main>
@@ -598,18 +631,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online
-            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.46
+            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.47
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.46
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.47
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.46
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.47
           </span>
         ) : (
-          <span>Tabut Web v1.4.46</span>
+          <span>Tabut Web v1.4.47</span>
         )}
       </footer>
     </div>

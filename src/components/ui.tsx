@@ -34,21 +34,25 @@ export function Modal({
   title,
   children,
   wide,
+  dismissible = true,
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
   children: ReactNode;
   wide?: boolean;
+  /** False for mandatory steps (recovery words, v1.4.47):
+   *  no close button, backdrop tap and Escape do nothing. */
+  dismissible?: boolean;
 }) {
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dismissible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   return (
     <AnimatePresence>
@@ -62,7 +66,7 @@ export function Modal({
         >
           <button
             aria-label="Close"
-            onClick={onClose}
+            onClick={dismissible ? onClose : undefined}
             className="absolute inset-0 bg-black/55"
           />
           <motion.div
@@ -78,9 +82,11 @@ export function Modal({
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               {title ? <h3 className="text-headline font-bold">{title}</h3> : <span />}
-              <IconButton label="Close" onClick={onClose}>
-                <X size={22} />
-              </IconButton>
+              {dismissible && (
+                <IconButton label="Close" onClick={onClose}>
+                  <X size={22} />
+                </IconButton>
+              )}
             </div>
             {children}
           </motion.div>

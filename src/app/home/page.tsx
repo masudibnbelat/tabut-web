@@ -108,6 +108,7 @@ import { useShareHost } from "@/lib/share";
 import { NewChatSheet, NewGroupSheet, PlusMenu } from "@/components/Sheets";
 import { DevicesSheet } from "@/components/DevicesSheet";
 import { InstallAppMenuItem } from "@/components/Pwa";
+import { RecoveryWordsHomeGate } from "@/components/RecoveryWordsGate";
 import { BlackHoleSheet, ShareSheet } from "@/components/ShareSheet";
 
 type Tab = "chats" | "buddies" | "story" | "share" | "settings";
@@ -2391,6 +2392,10 @@ export default function HomePage() {
             </button>
           </div>
         )}
+
+        {/* Recovery words (v1.4.47): QR / saved-session sign-ins
+            with none set are asked here, once per session. */}
+        <RecoveryWordsHomeGate session={session} />
 
         {tab === "chats" && filter !== "buddies" && (
           <div className="px-[5%] pt-3">
