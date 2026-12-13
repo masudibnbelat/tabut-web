@@ -45,6 +45,32 @@ export function StoriesPanel({
   const [viewer, setViewer] = useState<StoryItem | null>(null);
   const [postingMedia, setPostingMedia] = useState(false);
 
+  // Seal a story for every buddy whose key is ready. A buddy
+  // whose key is not ready yet (they have not opened Tabut
+  // since signing up) is left out of this one story and named
+  // in `skipped`, instead of blocking the whole post. Still
+  // fail-closed per person: nobody gets a readable copy.
+  async function sealStory(text: string, mediaKey?: string) {
+    let remaining = [...new Set(buddies.map((b) => b.toLowerCase()))];
+    const skipped: string[] = [];
+    for (;;) {
+      const { cipher, blockedBy } = await e2ee!.encryptGroup(remaining, text, { mediaKey, self: true });
+      if (cipher) return { cipher, included: remaining, skipped };
+      if (!blockedBy || !remaining.includes(blockedBy)) {
+        return { cipher: null, included: [] as string[], skipped: [...skipped, ...remaining] };
+      }
+      skipped.push(blockedBy);
+      remaining = remaining.filter((b) => b !== blockedBy);
+      if (remaining.length === 0) return { cipher: null, included: [] as string[], skipped };
+    }
+  }
+
+  function skippedNote(skipped: string[]) {
+    if (skipped.length === 0) return "Story posted to Friends.";
+    const names = skipped.map((s) => `@${s}`).join(", ");
+    return `Story posted, but ${names} could not receive it yet — ask them to open Tabut once for future stories.`;
+  }
+
   async function postMedia(file: File) {
     if (!e2ee) {
       setPostMsg("Encryption is not ready yet — wait a moment and try again.");
@@ -56,19 +82,19 @@ export function StoriesPanel({
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const material = generateMediaMaterial(file.name || (kind === "video" ? "story.mp4" : "story.webp"), 0, []);
-      const { cipher, blockedBy } = await e2ee.encryptGroup(buddies, "", { mediaKey: material, self: true });
+      const { cipher, included, skipped } = await sealStory("", material);
       if (!cipher) {
         setPostMsg(
-          blockedBy
-            ? `Could not encrypt for @${blockedBy} — ask them to open Tabut once, then try again. Story not posted.`
+          skipped.length > 0
+            ? `Could not encrypt for ${skipped.map((s) => `@${s}`).join(", ")} — ask them to open Tabut once, then try again. Story not posted.`
             : "This story could not be encrypted, so it was not posted.",
         );
         return;
       }
       const cipherBytes = await encryptMediaBytes(bytes, material);
       const mediaId = await uploadMedia(session.token, kind === "video" ? "video" : "image", cipherBytes);
-      await createStory(session.token, { kind, text: "", keyEnvelope: cipher, mediaId });
-      setPostMsg("Story posted to Friends.");
+      await createStory(session.token, { kind, text: "", keyEnvelope: cipher, mediaId, visibleTo: included });
+      setPostMsg(skippedNote(skipped));
       refresh();
     } catch (e) {
       setPostMsg(e instanceof ApiError ? e.message : "Could not post the story.");
@@ -105,19 +131,19 @@ export function StoriesPanel({
     try {
       // Encrypted story (v1.3.0): the text travels inside the
       // per-viewer envelope, the server stores ciphertext only.
-      const { cipher, blockedBy } = await e2ee.encryptGroup(buddies, text, { self: true });
+      const { cipher, included, skipped } = await sealStory(text);
       if (!cipher) {
         setPostMsg(
-          blockedBy
-            ? `Could not encrypt for @${blockedBy} — ask them to open Tabut once, then try again. Story not posted.`
+          skipped.length > 0
+            ? `Could not encrypt for ${skipped.map((s) => `@${s}`).join(", ")} — ask them to open Tabut once, then try again. Story not posted.`
             : "This story could not be encrypted, so it was not posted.",
         );
         setPosting(false);
         return;
       }
-      await createStory(session.token, { kind: "text", text: "", keyEnvelope: cipher });
+      await createStory(session.token, { kind: "text", text: "", keyEnvelope: cipher, visibleTo: included });
       setComposer("");
-      setPostMsg("Story posted to Friends.");
+      setPostMsg(skippedNote(skipped));
       refresh();
     } catch (e) {
       setPostMsg(e instanceof ApiError ? e.message : "Could not post the story.");

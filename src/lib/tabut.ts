@@ -686,7 +686,7 @@ export async function getStoriesFeed(token: string): Promise<StoryItem[]> {
 
 export async function createStory(
   token: string,
-  input: { kind: string; text: string; keyEnvelope?: string; mediaId?: string },
+  input: { kind: string; text: string; keyEnvelope?: string; mediaId?: string; visibleTo?: string[] },
 ): Promise<void> {
   await apiFetch("/stories", {
     method: "POST",
@@ -695,7 +695,9 @@ export async function createStory(
       kind: input.kind,
       text: input.text,
       visibility: "friends",
-      visible_to: [],
+      // The server's audience is this snapshot (empty = author
+      // only), so send exactly who the envelope was sealed for.
+      visible_to: input.visibleTo ?? [],
       ...(input.mediaId ? { media_id: input.mediaId } : {}),
       ...(input.keyEnvelope ? { key_envelope: input.keyEnvelope } : {}),
     },

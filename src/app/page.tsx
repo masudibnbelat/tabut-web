@@ -631,18 +631,18 @@ export default function LandingPage() {
         {health ? (
           <span>
             <span className="font-bold text-success">●</span> Server online
-            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.47
+            {health.version ? ` · v${health.version}` : ""} · Tabut Web v1.4.48
           </span>
         ) : healthError ? (
           <span>
-            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.47
+            <span className="font-bold text-danger">●</span> Server unreachable · Tabut Web v1.4.48
           </span>
         ) : healthWaking ? (
           <span>
-            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.47
+            <span className="font-bold text-warntext">●</span> Waking server… · Tabut Web v1.4.48
           </span>
         ) : (
-          <span>Tabut Web v1.4.47</span>
+          <span>Tabut Web v1.4.48</span>
         )}
       </footer>
     </div>
